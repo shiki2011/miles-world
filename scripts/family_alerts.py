@@ -257,6 +257,34 @@ def max_recommended_rt_miles(dest: str, cabin: str) -> int:
     }[reg]
 
 
+HOLIDAY_PERIOD_SPECS: list[tuple[str, str]] = [
+    ("spring", "🌸 春休み (3/20〜4/5)"),
+    ("gw", "🎏 ゴールデンウィーク (4/27〜5/6)"),
+    ("summer", "🌻 夏休み (7/25〜8/31・お盆除く)"),
+    ("obon", "🏮 お盆ピーク (8/8〜8/17)"),
+    ("sw", "🍁 シルバーウィーク (9/17〜9/25)"),
+    ("newyear", "🎍 年末年始 (12/20〜1/5)"),
+    ("three_day", "🗓 3連休 (月曜祝日)"),
+]
+HOLIDAY_PERIOD_LABELS: dict[str, str] = dict(HOLIDAY_PERIOD_SPECS)
+
+
+def holiday_period_key(window_tag: str) -> str:
+    if "春休み" in window_tag:
+        return "spring"
+    if "ゴールデンウィーク" in window_tag or window_tag == "GW":
+        return "gw"
+    if "お盆" in window_tag:
+        return "obon"
+    if "夏休み" in window_tag:
+        return "summer"
+    if "シルバーウィーク" in window_tag or window_tag == "SW":
+        return "sw"
+    if "年末年始" in window_tag:
+        return "newyear"
+    return "three_day"
+
+
 def long_holiday_label(out_d: dt.date, ret_d: dt.date) -> str | None:
     m, day = out_d.month, out_d.day
     if (m == 4 and day >= 27) or (m == 5 and day <= 6):
@@ -578,7 +606,36 @@ def extract_family_calendar_deals(
 
     fri_sun = curate_top(fri_sun_raw, max_per_route=3, limit=20)
     late_oct = curate_top(late_oct_raw, max_per_route=4, limit=20)
-    long_hol = curate_top(long_hol_raw, max_per_route=2, limit=28)
+
+    # Split long holidays into 7 distinct curated buckets so no single period crowds out the others
+    hol_raw_by_key: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    for item in long_hol_raw:
+        pk = holiday_period_key(item["window_tag"])
+        item["holiday_key"] = pk
+        hol_raw_by_key[pk].append(item)
+
+    long_holidays_by_period: list[dict[str, Any]] = []
+    for pk, label in HOLIDAY_PERIOD_SPECS:
+        raw_list = hol_raw_by_key.get(pk, [])
+        curated = curate_top(raw_list, max_per_route=3, limit=12)
+        long_holidays_by_period.append({
+            "key": pk,
+            "label": label,
+            "total": len(raw_list),
+            "items": curated,
+        })
+
+    # Balanced round-robin flat list across all 7 periods (backwards-compatible & fair)
+    long_hol: list[dict[str, Any]] = []
+    for slot in range(6):
+        for bucket in long_holidays_by_period:
+            if slot < len(bucket["items"]):
+                long_hol.append(bucket["items"][slot])
+                if len(long_hol) >= 35:
+                    break
+        if len(long_hol) >= 35:
+            break
+
     holiday_breakdown = collections.Counter(x["window_tag"] for x in long_hol_raw)
 
     return {
@@ -587,10 +644,12 @@ def extract_family_calendar_deals(
             "late_oct_total": len(late_oct_raw),
             "long_holidays_total": len(long_hol_raw),
             "holiday_breakdown": dict(holiday_breakdown),
+            "by_period": {b["key"]: b["total"] for b in long_holidays_by_period},
         },
         "fri_sun": fri_sun,
         "late_oct": late_oct,
         "long_holidays": long_hol,
+        "long_holidays_by_period": long_holidays_by_period,
     }
 
 
@@ -841,7 +900,7 @@ def select_new_deals_for_email(
         "rare_first_duo": [],
         "solaseed_alerts": [],
     }
-    caps = {"fri_sun": 4, "late_oct": 4, "long_holidays": 5, "rare_first_duo": 5}
+    caps = {"fri_sun": 4, "late_oct": 4, "long_holidays": 10, "rare_first_duo": 5}
 
     # Priority 0: Honolulu Family-of-4 Business/First around long holidays (+/-3d) + 360d/355d release reminders
     if honolulu_watch:
@@ -875,10 +934,20 @@ def select_new_deals_for_email(
                 picked["honolulu_reminders"].append(rem)
                 notified[fp] = {"date": today_iso, "miles_1p": 0}
 
+    by_period = calendar_data.get("long_holidays_by_period") or []
+    long_hol_interleaved: list[dict[str, Any]] = []
+    if by_period:
+        for slot in range(3):
+            for b in by_period:
+                if slot < len(b.get("items") or []):
+                    long_hol_interleaved.append(b["items"][slot])
+    else:
+        long_hol_interleaved = calendar_data.get("long_holidays") or []
+
     sources = {
         "fri_sun": calendar_data.get("fri_sun") or [],
         "late_oct": calendar_data.get("late_oct") or [],
-        "long_holidays": calendar_data.get("long_holidays") or [],
+        "long_holidays": long_hol_interleaved,
         "rare_first_duo": rare_first_data.get("items") or [],
     }
 
@@ -1196,13 +1265,13 @@ def render_email_digest(
         {''.join(rf_cards)}
         """)
 
-    # Family Calendar Sections
+    # Family Calendar Sections (with Long Holidays grouped cleanly by each of the 7 periods!)
     for cat, heading in family_sections:
         items = picked.get(cat) or []
         if not items:
             continue
-        cards = []
-        for d in items:
+
+        def _render_family_card_html(d: dict[str, Any]) -> str:
             pts_badges = []
             if d.get("amex_4p"):
                 pts_badges.append(f"<span style='display:inline-block;background:#EFF6FF;color:#1D4ED8;padding:2px 8px;border-radius:999px;font-size:12px;margin-right:6px;'>Amex 4人: {d['amex_4p']:,}pt</span>")
@@ -1228,7 +1297,7 @@ def render_email_digest(
             cpp_html = f" ・ 推定価値 {d['cpp_jpy']}円/mi" if d.get("cpp_jpy") else ""
             book_btn = f"<a href='{html.escape(d['booking_url'])}' style='color:#0D1B2A;font-size:12px;font-weight:600;text-decoration:underline;'>公式サイトで確認 ↗</a>" if d.get("booking_url") else ""
             cab_color = "#B3873B" if d["cabin"] == "First" else ("#0D1B2A" if d["cabin"] == "Business" else "#334155")
-            cards.append(f"""
+            return f"""
             <div style="background:#FFFFFF;border:1px solid #E5DFD3;border-radius:10px;padding:14px 16px;margin-bottom:12px;">
               <div style="margin-bottom:6px;">
                 <span style="display:inline-block;background:#0D1B2A;color:#F8F6F1;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;margin-right:6px;">{html.escape(d['window_tag'])}</span>
@@ -1250,12 +1319,27 @@ def render_email_digest(
               <div style="margin-bottom:8px;">{''.join(pts_badges)}</div>
               <div>{book_btn}</div>
             </div>
-            """)
+            """
+
+        if cat == "long_holidays":
+            sub_groups: list[str] = []
+            for pk, plabel in HOLIDAY_PERIOD_SPECS:
+                grp = [x for x in items if (x.get("holiday_key") or holiday_period_key(x["window_tag"])) == pk]
+                if not grp:
+                    continue
+                sub_groups.append(
+                    f"<h3 style='font-size:14px;color:#0D1B2A;background:#EDE8DC;padding:6px 10px;border-left:4px solid #B3873B;border-radius:4px;margin:14px 0 8px 0;'>{html.escape(plabel)}（{len(grp)}件）</h3>"
+                    + "".join(_render_family_card_html(d) for d in grp)
+                )
+            body_html = "".join(sub_groups)
+        else:
+            body_html = "".join(_render_family_card_html(d) for d in items)
+
         html_sections.append(f"""
         <h2 style="font-size:16px;color:#0D1B2A;border-bottom:2px solid #B3873B;padding-bottom:6px;margin:22px 0 12px 0;">
           {html.escape(heading)}
         </h2>
-        {''.join(cards)}
+        {body_html}
         """)
 
     cta_html = (

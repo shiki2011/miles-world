@@ -13,6 +13,7 @@
     currencyFocus: 'all',  // 'all' | 'vpoint' | 'amex' | 'marriott'
     spotlightTab: 'family4',
     famCalTab: 'honolulu_vip',
+    holidayPeriodFilter: 'all',
     destCategory: 'all',
     cabinFilter: 'all',
     sweetspotTab: 'price_gaps_2x',
@@ -243,6 +244,13 @@
       if (!btn) return;
       state.famCalTab = btn.dataset.fcal;
       syncTabActive('famcal-tabs', 'fcal', state.famCalTab);
+      renderFamilyCalendar();
+    });
+
+    $('famcal-cards').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-hperiod]');
+      if (!btn) return;
+      state.holidayPeriodFilter = btn.dataset.hperiod;
       renderFamilyCalendar();
     });
 
@@ -740,21 +748,7 @@
       return;
     }
 
-    const items = fc[tab] || [];
-    const hb = counts.holiday_breakdown || {};
-    const hbText = Object.entries(hb).map(([k, v]) => `${k}: ${v}件`).join(' ／ ');
-    $('famcal-summary').innerHTML = tab === 'long_holidays' && hbText
-      ? `長期休暇（春3/20-4/5・GW・夏7/25-8/31・お盆・SW・年末年始12/20-1/5・3連休）の内訳：<strong>${esc(hbText)}</strong>`
-      : (tab === 'late_oct'
-        ? `10月20日〜11月4日発着の往復4席以上おすすめプランから上位 <strong>${items.length}件</strong> を厳選表示（1日3回自動監視）`
-        : `金曜発→日曜戻（2泊3日）の往復4席以上プラン上位 <strong>${items.length}件</strong>（<code>/trips</code>連携により金曜17時以降発・直行便を自動優遇）`);
-
-    if (!items.length) {
-      $('famcal-cards').innerHTML = `<div class="famcal-empty">現在のスナップショットではこの日程条件に一致する4席往復おすすめ枠が見つかりませんでした。1日3回の Seats.aero API 自動監視で新着が出次第ここに表示され、メールでも通知されます。</div>`;
-      return;
-    }
-
-    $('famcal-cards').innerHTML = items.map((d) => {
+    const renderFamilyRoundTripCard = (d) => {
       const outMeta = formatFlightBrief(d.out_flight, d.out_aircraft, d.out_dep_time, d.out_arr_time, d.out_stops);
       const retMeta = formatFlightBrief(d.ret_flight, d.ret_aircraft, d.ret_dep_time, d.ret_arr_time, d.ret_stops);
       return `
@@ -804,7 +798,56 @@
           </div>
         </article>
       `;
-    }).join('');
+    };
+
+    if (tab === 'long_holidays') {
+      const periods = fc.long_holidays_by_period || [];
+      const pf = state.holidayPeriodFilter || 'all';
+      const summaryParts = periods.map((b) => `${b.label.replace(/^[^\s]+\s/, '')}: ${b.total}件`).join(' ／ ');
+      $('famcal-summary').innerHTML = `日本の長期休暇を <strong>7期間別</strong> に分離表示中（計 ${fmt(counts.long_holidays_total || 0)}件）：${esc(summaryParts)}`;
+
+      const pillButtons = [
+        `<button type="button" data-hperiod="all" class="holiday-pill ${pf === 'all' ? 'active' : ''}">すべて表示（7期間別）</button>`,
+        ...periods.map((b) => `
+          <button type="button" data-hperiod="${esc(b.key)}" class="holiday-pill ${pf === b.key ? 'active' : ''}">
+            ${esc(b.label)} <span class="holiday-pill-cnt">${fmt(b.total)}</span>
+          </button>
+        `),
+      ].join('');
+
+      const visiblePeriods = pf === 'all' ? periods : periods.filter((b) => b.key === pf);
+      const blocksHtml = visiblePeriods.map((b) => `
+        <div class="holiday-period-block">
+          <div class="holiday-period-head">
+            <h4>${esc(b.label)}</h4>
+            <span class="chip ${b.total > 0 ? 'chip-ok' : 'chip-muted'}">${b.total > 0 ? `全 ${fmt(b.total)}件（上位 ${b.items.length}件表示）` : '現在 0件・自動監視中'}</span>
+          </div>
+          ${b.items.length
+            ? `<div class="spotlight-cards">${b.items.map(renderFamilyRoundTripCard).join('')}</div>`
+            : `<div class="holiday-empty-line">この休暇期間の往復4席以上おすすめ枠は現在スナップショット未検知です。1日3回の自動監視で出次第、ここへの掲載＆メール通知を行います。</div>`}
+        </div>
+      `).join('');
+
+      $('famcal-cards').innerHTML = `
+        <div class="sol-panel">
+          <div class="holiday-pill-bar">${pillButtons}</div>
+          ${blocksHtml}
+        </div>
+      `;
+      return;
+    }
+
+    const items = fc[tab] || [];
+    $('famcal-summary').innerHTML = tab === 'late_oct'
+      ? `10月20日〜11月4日発着の往復4席以上おすすめプランから上位 <strong>${items.length}件</strong> を厳選表示（1日3回自動監視）`
+      : `金曜発→日曜戻（2泊3日）の往復4席以上プラン上位 <strong>${items.length}件</strong>（<code>/trips</code>連携により金曜17時以降発・直行便を自動優遇）`;
+
+    if (!items.length) {
+      $('famcal-cards').innerHTML = `<div class="famcal-empty">現在のスナップショットではこの日程条件に一致する4席往復おすすめ枠が見つかりませんでした。1日3回の Seats.aero API 自動監視で新着が出次第ここに表示され、メールでも通知されます。</div>`;
+      return;
+    }
+
+    $('famcal-cards').innerHTML = items.map(renderFamilyRoundTripCard).join('');
   }
 
   /* ---------- Chapter 1: Program Ranking & Transfer Matrix ---------- */
