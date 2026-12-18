@@ -109,12 +109,15 @@ def build_sniper_bundles(today: dt.date) -> list[dict[str, Any]]:
     next_name, next_start, next_end = _next_holiday_window(today)
 
     sniper_corridors = [
+        # Priority 0: Dedicated Japan <-> Honolulu Business/First (never crowded out by Oceania pagination)
+        ("JP_Hawaii_Out", "HND,NRT,KIX,FUK", "HNL,KOA", "business,first"),
+        ("JP_Hawaii_Back", "HNL,KOA", "HND,NRT,KIX,FUK", "business,first"),
         ("JP_Domestic_Out", "HND,NRT", "CTS,OKA,ISG,MMY,FUK,KOJ,KMI,KMJ,NGS,OIT", "economy"),
         ("JP_Domestic_Back", "CTS,OKA,ISG,MMY,FUK,KOJ,KMI,KMJ,NGS,OIT", "HND,NRT", "economy"),
         ("JP_Asia_Out", "HND,NRT,KIX,FUK,NGO", "SIN,BKK,HKG,TPE,ICN,GUM,DPS", "economy,business,first"),
         ("JP_Asia_Back", "SIN,BKK,HKG,TPE,ICN,GUM,DPS", "HND,NRT,KIX,FUK,NGO", "economy,business,first"),
-        ("JP_Resort_Out", "HND,NRT,KIX", "HNL,KOA,SYD,MEL,AKL", "economy,business,first"),
-        ("JP_Resort_Back", "HNL,KOA,SYD,MEL,AKL", "HND,NRT,KIX", "economy,business,first"),
+        ("JP_Oceania_Out", "HND,NRT,KIX", "SYD,MEL,AKL", "economy,business,first"),
+        ("JP_Oceania_Back", "SYD,MEL,AKL", "HND,NRT,KIX", "economy,business,first"),
         ("JP_Long_Out", "HND,NRT,KIX", "JFK,LAX,SFO,ORD,DFW,LHR,CDG,FRA,MUC,ZRH,DOH,AUH,DXB", "business,first"),
         ("JP_Long_Back", "JFK,LAX,SFO,ORD,DFW,LHR,CDG,FRA,MUC,ZRH,DOH,AUH,DXB", "HND,NRT,KIX", "business,first"),
         ("Global_RareFirst", "SIN,AUH,FRA,MUC,HKG,DXB", "SYD,AKL,LHR,CDG,JFK,LAX,HND,NRT,SIN", "first"),

@@ -612,6 +612,30 @@ button, input, select { font-family: inherit; }
 .sol-news-item:hover { border-color: #10b981; background: #f8fffb; }
 .sol-news-arrow { margin-left: auto; color: #047857; font-weight: 700; }
 .sol-muted { margin: 0; font-size: 0.85rem; color: var(--ink-muted); }
+.hnl-vip-card {
+  border: 2px solid #ea580c;
+  background: linear-gradient(180deg, #fff7ed 0%, #ffffff 100%);
+}
+.hnl-strip {
+  background: #ffedd5;
+  border-left-color: #c2410c;
+}
+.chip-hnl {
+  background: #c2410c;
+  color: #ffffff;
+}
+.chip-hnl-tier {
+  background: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+}
+.hnl-tips-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  line-height: 1.7;
+}
 
 /* ================= SECTIONS ================= */
 .section { padding: 4.5rem 0; }

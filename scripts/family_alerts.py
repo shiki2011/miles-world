@@ -816,8 +816,9 @@ def select_new_deals_for_email(
     today_iso: str,
     force_send: bool = False,
     solaseed_watch: dict[str, Any] | None = None,
+    honolulu_watch: dict[str, Any] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
-    """Filter out recently notified deals (14-day cooldown unless miles dropped >=15%)."""
+    """Filter out recently notified deals (14-day cooldown, 3-day for Honolulu VIP, unless miles dropped >=15%)."""
     notified: dict[str, dict[str, Any]] = dict(state.get("notified") or {})
     today = dt.date.fromisoformat(today_iso)
 
@@ -832,6 +833,8 @@ def select_new_deals_for_email(
     notified = pruned
 
     picked: dict[str, list[dict[str, Any]]] = {
+        "honolulu_vip": [],
+        "honolulu_reminders": [],
         "fri_sun": [],
         "late_oct": [],
         "long_holidays": [],
@@ -839,6 +842,38 @@ def select_new_deals_for_email(
         "solaseed_alerts": [],
     }
     caps = {"fri_sun": 4, "late_oct": 4, "long_holidays": 5, "rare_first_duo": 5}
+
+    # Priority 0: Honolulu Family-of-4 Business/First around long holidays (+/-3d) + 360d/355d release reminders
+    if honolulu_watch:
+        hnl_candidates = (
+            list(honolulu_watch.get("roundtrip_4plus") or [])
+            + list(honolulu_watch.get("oneway_4plus") or [])
+            + list(honolulu_watch.get("split_2plus2") or [])
+        )
+        for deal in hnl_candidates:
+            fp = deal["fingerprint"]
+            miles_metric = deal.get("rt_miles_1p") or deal.get("miles_1p") or 0
+            prev = notified.get(fp)
+            is_new = True
+            if prev and not force_send:
+                prev_d = dt.date.fromisoformat(prev.get("date", "2000-01-01"))
+                prev_miles = prev.get("miles_1p", 10**9)
+                age_days = (today - prev_d).days
+                price_drop = miles_metric > 0 and miles_metric <= prev_miles * 0.85
+                if age_days < 3 and not price_drop:
+                    is_new = False
+            if is_new:
+                if len(picked["honolulu_vip"]) < 6:
+                    picked["honolulu_vip"].append(deal)
+                notified[fp] = {"date": today_iso, "miles_1p": miles_metric}
+
+        for rem in ((honolulu_watch.get("release_calendar") or {}).get("active_reminders") or []):
+            fp = rem["id"]
+            prev = notified.get(fp)
+            age = (today - dt.date.fromisoformat(prev["date"])).days if prev else 999
+            if force_send or age >= 30:
+                picked["honolulu_reminders"].append(rem)
+                notified[fp] = {"date": today_iso, "miles_1p": 0}
 
     sources = {
         "fri_sun": calendar_data.get("fri_sun") or [],
@@ -930,6 +965,10 @@ def render_email_digest(
 ) -> tuple[str, str, str]:
     total = sum(len(v) for v in picked.values())
     tags = []
+    if picked.get("honolulu_vip"):
+        tags.append(f"🌺ホノルル4席J/F {len(picked['honolulu_vip'])}件")
+    if picked.get("honolulu_reminders"):
+        tags.append(f"🌺ホノルル発売通知 {len(picked['honolulu_reminders'])}件")
     if picked.get("solaseed_alerts"):
         tags.append(f"ソラシド {len(picked['solaseed_alerts'])}件")
     if picked["rare_first_duo"]:
@@ -941,7 +980,11 @@ def render_email_digest(
     if picked["long_holidays"]:
         tags.append(f"長期休暇 {len(picked['long_holidays'])}件")
 
-    if is_test:
+    if picked.get("honolulu_vip"):
+        prefix = "[テスト] 🌺【最優先・ホノルル4席ビジネス以上】" if is_test else "🌺【最優先・ホノルル4席ビジネス以上】"
+    elif picked.get("honolulu_reminders"):
+        prefix = "[テスト] 🌺【ホノルル発売開始アラート】" if is_test else "🌺【ホノルル発売開始アラート】"
+    elif is_test:
         prefix = "[テスト通知] "
     elif run_mode == "sniper":
         prefix = "[開放直後スナイパー速報] "
@@ -962,6 +1005,25 @@ def render_email_digest(
         f"今回の新着おすすめ: 計 {total} 件",
         "",
     ]
+    if picked.get("honolulu_vip"):
+        txt_lines.append("=== 🌺【最優先】長期休暇前後 ホノルル 家族4人ビジネス以上 ===")
+        for h in picked["honolulu_vip"]:
+            if h["tier"] == "roundtrip_4plus":
+                txt_lines.append(
+                    f"・[{h['tier_label']} / {h['window_tag']}] {h['origin_ja']}⇄{h['dest_ja']} {h['out_date_ja']}→{h['ret_date_ja']} ({h['nights']}泊)\n"
+                    f"  {h['flagship_badge']} | 往{h['out_seats']}席/復{h['ret_seats']}席 | 4人往復 {h['rt_miles_4p']:,}mi ({h['program']}) {h.get('booking_url', '')}"
+                )
+            else:
+                txt_lines.append(
+                    f"・[{h['tier_label']} / {h['window_tag']}] {h['direction']} {h['origin_ja']}→{h['dest_ja']} {h['date_ja']}\n"
+                    f"  {h['flagship_badge']} | {h['seats']}席 | 4人片道 {h['miles_4p']:,}mi ({h['program']}) {h.get('booking_url', '')}"
+                )
+        txt_lines.append("")
+    if picked.get("honolulu_reminders"):
+        txt_lines.append("=== 🌺 ホノルル 360日前(JAL)/355日前(ANA) 予約開始リマインダー ===")
+        for r in picked["honolulu_reminders"]:
+            txt_lines.append(f"・[{r['tag']}] {r['title']}\n  {r['detail']} {r.get('url', '')}")
+        txt_lines.append("")
     if picked["rare_first_duo"]:
         txt_lines.append("=== 🥂 友人2人・夫婦向け｜超希少ファーストクラス2席以上速報 ===")
         for rf in picked["rare_first_duo"]:
@@ -1021,6 +1083,57 @@ def render_email_digest(
 
     # Rich HTML body
     html_sections: list[str] = []
+
+    # TOP PRIORITY VIP SECTION: Honolulu Family-of-4 Business/First + 360d/355d Reminders
+    if picked.get("honolulu_vip") or picked.get("honolulu_reminders"):
+        hnl_cards = []
+        for h in picked.get("honolulu_vip") or []:
+            pts_b = []
+            if h.get("amex_4p"):
+                pts_b.append(f"<span style='display:inline-block;background:#EFF6FF;color:#1D4ED8;padding:2px 8px;border-radius:999px;font-size:12px;margin-right:6px;'>Amex 4人: {h['amex_4p']:,}pt</span>")
+            if h.get("mb_4p"):
+                pts_b.append(f"<span style='display:inline-block;background:#FEF3C7;color:#92400E;padding:2px 8px;border-radius:999px;font-size:12px;margin-right:6px;'>Marriott 4人: {h['mb_4p']:,}pt</span>")
+            if h.get("vpt_4p"):
+                pts_b.append(f"<span style='display:inline-block;background:#ECFDF5;color:#047857;padding:2px 8px;border-radius:999px;font-size:12px;margin-right:6px;'>Vポイント 4人: {h['vpt_4p']:,}pt</span>")
+            book_a = f"<a href='{html.escape(h['booking_url'])}' style='display:inline-block;background:#9A3412;color:#FFFFFF;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;'>今すぐ予約・空席確認 ↗</a>" if h.get("booking_url") else ""
+            if h["tier"] == "roundtrip_4plus":
+                route_title = f"{html.escape(h['origin_ja'])} ⇄ {html.escape(h['dest_ja'])}"
+                date_line = f"📅 <strong>{html.escape(h['out_date_ja'])} → {html.escape(h['ret_date_ja'])}</strong>（{h['nights']}泊） ・ 往路{h['out_seats']}席 / 復路{h['ret_seats']}席"
+                miles_line = f"<strong>4人往復合計：{h['rt_miles_4p']:,} マイル</strong> <span style='font-size:12px;color:#64748B;'>（1人往復 {h['rt_miles_1p']:,}mi / {html.escape(h['program'])}）</span>"
+            else:
+                route_title = f"{html.escape(h['direction'])}：{html.escape(h['origin_ja'])} → {html.escape(h['dest_ja'])}"
+                date_line = f"📅 <strong>{html.escape(h['date_ja'])}</strong> ・ {h['seats']}席確認 ・ {html.escape(h['product'])}（{html.escape(h['program'])}）"
+                miles_line = f"<strong>4人片道合計：{h['miles_4p']:,} マイル</strong> <span style='font-size:12px;color:#64748B;'>（1人片道 {h['miles_1p']:,}mi）</span>"
+            hnl_cards.append(f"""
+            <div style="background:#FFF7ED;border:2px solid #EA580C;border-radius:10px;padding:15px 17px;margin-bottom:12px;">
+              <div style="margin-bottom:6px;">
+                <span style="display:inline-block;background:#C2410C;color:#FFFFFF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin-right:6px;">{html.escape(h['tier_label'])}</span>
+                <span style="display:inline-block;background:#0D1B2A;color:#F8F6F1;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;margin-right:6px;">{html.escape(h['window_tag'])}</span>
+                <span style="display:inline-block;background:#B3873B;color:#FFFFFF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;">{html.escape(h['flagship_badge'])}</span>
+              </div>
+              <div style="font-size:16px;font-weight:700;color:#7C2D12;margin-bottom:4px;">{route_title}</div>
+              <div style="font-size:13px;color:#334155;margin-bottom:6px;">{date_line}</div>
+              <div style="font-size:14px;color:#0D1B2A;margin-bottom:8px;">{miles_line}</div>
+              <div style="margin-bottom:10px;">{''.join(pts_b)}</div>
+              <div>{book_a}</div>
+            </div>
+            """)
+        for r in picked.get("honolulu_reminders") or []:
+            r_btn = f"<a href='{html.escape(r['url'])}' style='color:#9A3412;font-size:12px;font-weight:700;text-decoration:underline;'>航空会社公式の特典予約画面へ ↗</a>" if r.get("url") else ""
+            hnl_cards.append(f"""
+            <div style="background:#FEFCE8;border:1px solid #FACC15;border-left:4px solid #CA8A04;border-radius:10px;padding:13px 16px;margin-bottom:10px;">
+              <div style="margin-bottom:4px;"><span style="display:inline-block;background:#CA8A04;color:#FFFFFF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;">{html.escape(r['tag'])}</span></div>
+              <div style="font-size:15px;font-weight:700;color:#713F12;margin-bottom:4px;">{html.escape(r['title'])}</div>
+              <div style="font-size:12px;color:#334155;margin-bottom:6px;line-height:1.55;">{html.escape(r['detail'])}</div>
+              <div>{r_btn}</div>
+            </div>
+            """)
+        html_sections.append(f"""
+        <h2 style="font-size:17px;color:#C2410C;border-bottom:3px solid #EA580C;padding-bottom:6px;margin:14px 0 12px 0;">
+          🌺【最優先】長期休暇前後 ホノルル 家族4人ビジネス以上 速報＆発売アラート
+        </h2>
+        {''.join(hnl_cards)}
+        """)
 
     # Emerald Section: Solaseed Air Release Reminders & Public News/Campaigns
     if picked.get("solaseed_alerts"):
@@ -1252,7 +1365,8 @@ def main() -> int:
     cal = spotlights.get("family_calendar") or {}
     rf_duo = spotlights.get("rare_first_duo") or {}
     sol_watch = spotlights.get("solaseed_watch") or {}
-    if not cal and not rf_duo and not sol_watch:
+    hnl_watch = spotlights.get("honolulu_watch") or {}
+    if not cal and not rf_duo and not sol_watch and not hnl_watch:
         print("INFO: No alert datasets in report JSON; skipping.")
         return 0
 
@@ -1260,12 +1374,13 @@ def main() -> int:
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
     today_iso = dt.date.today().isoformat()
     picked, new_state = select_new_deals_for_email(
-        cal, rf_duo, state, today_iso, force_send=args.force_send, solaseed_watch=sol_watch
+        cal, rf_duo, state, today_iso, force_send=args.force_send, solaseed_watch=sol_watch, honolulu_watch=hnl_watch
     )
     total_new = sum(len(v) for v in picked.values())
 
     print(
-        f"Alert scan ({args.run_mode}): solaseed={len(picked['solaseed_alerts'])}, "
+        f"Alert scan ({args.run_mode}): hnl_vip={len(picked['honolulu_vip'])}, "
+        f"hnl_rem={len(picked['honolulu_reminders'])}, solaseed={len(picked['solaseed_alerts'])}, "
         f"rare_first_duo={len(picked['rare_first_duo'])}, "
         f"fri_sun={len(picked['fri_sun'])}, late_oct={len(picked['late_oct'])}, "
         f"long_holidays={len(picked['long_holidays'])} (total new={total_new}, force={args.force_send})"

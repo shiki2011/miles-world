@@ -50,6 +50,7 @@ from family_alerts import (
     extract_family_calendar_deals,
     extract_rare_first_duo,
 )
+from honolulu_watch import HAWAII_AIRPORTS, build_honolulu_watch, enrich_honolulu_with_trips
 from solaseed_watch import build_solaseed_watch_payload
 
 JAPAN_AIRPORTS = {
@@ -179,6 +180,7 @@ def analyze(
     jp_group_2: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = collections.defaultdict(list)
     positive_jp_4_rows: list[dict[str, Any]] = []
     positive_first_2_rows: list[dict[str, Any]] = []
+    positive_hnl_prem_rows: list[dict[str, Any]] = []
     first_2plus_routes: dict[tuple[str, str, str, str], list[dict[str, Any]]] = collections.defaultdict(list)
     first_3plus_count = 0
     first_4plus_count = 0
@@ -298,6 +300,11 @@ def analyze(
                     positive_jp_4_rows.append(slim)
             if st == "positive" and cab == "First" and seats >= 2 and not is_domestic_jp:
                 positive_first_2_rows.append(slim)
+            if st == "positive" and cab in ("Business", "First") and seats >= 2 and (
+                (orig in JAPAN_AIRPORTS and dest in HAWAII_AIRPORTS)
+                or (dest in JAPAN_AIRPORTS and orig in HAWAII_AIRPORTS)
+            ):
+                positive_hnl_prem_rows.append(slim)
 
             # Route-date non-additive map
             route_date_map[(prod, d, orig, dest, cab)].append((prog, miles, seats, st, slim))
@@ -841,14 +848,19 @@ def analyze(
 
     family_calendar = extract_family_calendar_deals(positive_jp_4_rows, min_seats=4)
     rare_first_duo = extract_rare_first_duo(positive_first_2_rows, min_seats=2, limit=24)
+    honolulu_watch = build_honolulu_watch(positive_hnl_prem_rows)
     solaseed_watch = build_solaseed_watch_payload(fetch_live_news=check_solaseed_news)
     trip_enrich_meta: dict[str, Any] = {"calls_made": 0, "enriched_items": 0}
     if enrich_trips:
         api_key = os.environ.get("SEATS_AERO_API_KEY", "").strip()
         if api_key:
+            hnl_calls = enrich_honolulu_with_trips(honolulu_watch, api_key, max_calls=min(12, max_trip_calls))
+            rem_calls = max(0, max_trip_calls - hnl_calls)
             trip_enrich_meta = enrich_with_seats_aero_trips(
-                family_calendar, rare_first_duo, api_key, max_calls=max_trip_calls
+                family_calendar, rare_first_duo, api_key, max_calls=rem_calls
             )
+            trip_enrich_meta["calls_made"] = trip_enrich_meta.get("calls_made", 0) + hnl_calls
+            trip_enrich_meta["honolulu_calls"] = hnl_calls
 
     # Build final report JSON
     report = {
@@ -884,6 +896,7 @@ def analyze(
             "japan_duo2": japan_duo2_picks,
             "family_calendar": family_calendar,
             "rare_first_duo": rare_first_duo,
+            "honolulu_watch": honolulu_watch,
             "solaseed_watch": solaseed_watch,
             "vpoint_2026_alerts": [
                 {"title": "JQみずほルート（70%）新規申込終了", "date": "2026年1月21日", "impact": "必須カード「みずほマイレージクラブカード/ANA」が新規受付終了。既存保有者は継続可だが、新規は「三井住友ANAカード直接交換（60%）」または九州・函館「nimocaルート（70%）」が新定番。"},

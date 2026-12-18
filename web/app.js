@@ -12,7 +12,7 @@
     partySize: 4,          // 4 = Family of 4, 2 = Friends/Duo, 1 = Solo
     currencyFocus: 'all',  // 'all' | 'vpoint' | 'amex' | 'marriott'
     spotlightTab: 'family4',
-    famCalTab: 'late_oct',
+    famCalTab: 'honolulu_vip',
     destCategory: 'all',
     cabinFilter: 'all',
     sweetspotTab: 'price_gaps_2x',
@@ -464,13 +464,16 @@
     const fc = state.data.spotlights.family_calendar || { counts: {}, fri_sun: [], late_oct: [], long_holidays: [] };
     const rfData = state.data.spotlights.rare_first_duo || { total_routes: 0, japan_routes: 0, items: [] };
     const sol = state.data.spotlights.solaseed_watch || null;
+    const hnl = state.data.spotlights.honolulu_watch || null;
     const counts = fc.counts || {};
     const tab = state.famCalTab;
     const cf = state.currencyFocus;
 
     // Update tab labels with live matched counts
     const solNewsCnt = sol && sol.news && sol.news.items ? sol.news.items.length : 0;
+    const hnlHits = hnl && hnl.counts ? (hnl.counts.total_holiday_hits || 0) : 0;
     const labels = {
+      honolulu_vip: `🌺 ホノルル4人J/F（最優先）${hnlHits > 0 ? ` [${fmt(hnlHits)}件]` : ''}`,
       late_oct: `10月最終週付近 (10/20〜11/4) [${fmt(counts.late_oct_total || 0)}件]`,
       fri_sun: `金曜往路 → 日曜復路 (2泊3日) [${fmt(counts.fri_sun_total || 0)}件]`,
       long_holidays: `日本の長期休暇・3連休 [${fmt(counts.long_holidays_total || 0)}件]`,
@@ -480,6 +483,132 @@
     $('famcal-tabs').querySelectorAll('button[data-fcal]').forEach((b) => {
       if (labels[b.dataset.fcal]) b.textContent = labels[b.dataset.fcal];
     });
+
+    if (tab === 'honolulu_vip') {
+      if (!hnl) {
+        $('famcal-summary').innerHTML = 'ホノルル4人ビジネス以上 最優先監視データを準備中です。';
+        $('famcal-cards').innerHTML = '';
+        return;
+      }
+      const hc = hnl.counts || {};
+      const rc = hnl.release_calendar || {};
+      const relRows = rc.upcoming_releases || [];
+      const activeRems = rc.active_reminders || [];
+      const tips = rc.strategy_tips || [];
+      const allHolidayCards = [
+        ...(hnl.roundtrip_4plus || []),
+        ...(hnl.oneway_4plus || []),
+        ...(hnl.split_2plus2 || []),
+      ];
+      const anytimeCards = hnl.anytime_4plus || [];
+
+      $('famcal-summary').innerHTML = `長期休暇前後(±3日)のホノルル4人ビジネス以上：往復4席 <strong>${fmt(hc.roundtrip_4plus || 0)}件</strong> ／ 片道4席 <strong>${fmt(hc.oneway_4plus || 0)}件</strong> ／ 同日2+2分割 <strong>${fmt(hc.split_2plus2 || 0)}件</strong>（通常期4席: ${fmt(hc.anytime_4plus || 0)}件）。新着検知時は<strong>最優先件名（🌺【最優先・ホノルル4席】）</strong>で即メール通知！`;
+
+      const renderHnlCard = (h) => {
+        const isRt = h.tier === 'roundtrip_4plus';
+        const routeHead = isRt
+          ? `${esc(h.origin_ja)} ⇄ ${esc(h.dest_ja)}`
+          : `${esc(h.direction)}：${esc(h.origin_ja)} → ${esc(h.dest_ja)}`;
+        const dateHead = isRt
+          ? `<strong>${esc(h.out_date_ja)} → ${esc(h.ret_date_ja)}</strong><span>${h.nights}泊</span>`
+          : `<strong>${esc(h.date_ja)}</strong><span>${h.seats}席</span>`;
+        const miles4p = isRt ? h.rt_miles_4p : h.miles_4p;
+        const miles1p = isRt ? h.rt_miles_1p : h.miles_1p;
+        const unitLbl = isRt ? '往復' : '片道';
+        const metaTxt = isRt
+          ? formatFlightBrief(h.out_flight, h.out_aircraft, h.out_dep_time, '', h.out_stops)
+          : formatFlightBrief(h.flight, h.aircraft, h.dep_time, h.arr_time, h.stops);
+        return `
+          <article class="spot-card famcal-card hnl-vip-card">
+            <div class="spot-top">
+              <div class="spot-route">
+                ${routeHead}
+                <small>${esc(h.product)}（${esc(h.program)}）</small>
+              </div>
+              <span class="chip chip-hnl">${esc(h.cabin)}</span>
+            </div>
+            <div class="famcal-date-strip hnl-strip">${dateHead}</div>
+            <div class="spot-badges">
+              <span class="chip chip-hnl-tier">${esc(h.tier_label)}</span>
+              <span class="chip chip-amex">${esc(h.window_tag)}</span>
+              <span class="chip chip-gold">${esc(h.flagship_badge)}</span>
+            </div>
+            ${metaTxt ? `<div class="famcal-flight-meta">✈ ${esc(metaTxt)}</div>` : ''}
+            <div class="spot-metrics">
+              <div><span>4人${unitLbl} 合計マイル</span><strong>${fmt(miles4p)}</strong></div>
+              <div><span>1人${unitLbl}マイル</span><strong>${fmt(miles1p)}</strong></div>
+              <div><span>4人諸税目安</span><strong>${h.tax_jpy_4p ? fmtYen(h.tax_jpy_4p) : '予約画面確認'}</strong></div>
+            </div>
+            <div class="spot-points">
+              <div class="pt-pill ${cf === 'amex' ? 'highlight' : ''}">
+                <span style="color:var(--amex-fg)">アメックス(4人)</span>
+                <strong>${fmtPts(h.amex_4p)}</strong>
+              </div>
+              <div class="pt-pill ${cf === 'marriott' ? 'highlight' : ''}">
+                <span style="color:var(--marriott-fg)">Marriott(4人)</span>
+                <strong>${fmtPts(h.mb_4p)}</strong>
+              </div>
+              <div class="pt-pill ${cf === 'vpoint' ? 'highlight' : ''}">
+                <span style="color:var(--vpoint-fg)">Vポイント(4人)</span>
+                <strong>${fmtPts(h.vpt_4p)}</strong>
+              </div>
+            </div>
+            <div class="spot-foot">
+              <span>${h.est_cash_4p ? `現金参考(4人): <strong>${fmtYen(h.est_cash_4p)}</strong>` : '即座の片道・分割確保推奨'}</span>
+              ${h.booking_url ? `<a href="${esc(h.booking_url)}" target="_blank" rel="noopener">公式予約へ ↗</a>` : ''}
+            </div>
+          </article>
+        `;
+      };
+
+      const remAlertsHtml = activeRems.map((r) => `
+        <div class="sol-banner sol-banner-hot">
+          <strong>${esc(r.tag)} — ${esc(r.title)}</strong>
+          <p>${esc(r.detail)}</p>
+          <a href="${esc(r.url)}" target="_blank" rel="noopener">航空会社公式サイトへ ↗</a>
+        </div>
+      `).join('');
+
+      const relTableRows = relRows.map((r) => `
+        <tr>
+          <td><strong>${esc(r.holiday_name)}</strong><br><small style="color:var(--ink-muted)">${esc(r.note)}</small></td>
+          <td class="num">${esc(r.jal_open_ja)}<br><span class="chip ${r.jal_days_left <= 14 ? 'chip-hnl' : 'chip-muted'}">${r.jal_days_left >= 0 ? `あと${r.jal_days_left}日` : '発売済'}</span></td>
+          <td class="num">${esc(r.ana_open_ja)}<br><span class="chip ${r.ana_days_left <= 14 ? 'chip-hnl' : 'chip-muted'}">${r.ana_days_left >= 0 ? `あと${r.ana_days_left}日` : '発売済'}</span></td>
+        </tr>
+      `).join('');
+
+      const liveCardsHtml = allHolidayCards.length
+        ? `<div class="spotlight-cards">${allHolidayCards.map(renderHnlCard).join('')}</div>`
+        : `<div class="famcal-empty">現在のスナップショットでは長期休暇前後(±3日)のホノルル4人ビジネス以上は未検知です。1日3回の専用スナイパー監視（00:15 / 06:00 / 09:15 JST）で<strong>往復4席・片道4席・同日2+2分割</strong>のいずれかが落ちた瞬間に最優先メール通知します。</div>`;
+
+      const anytimeHtml = anytimeCards.length ? `
+        <h4 class="sol-subhead">時期問わず先の日程で見つかった ホノルル4席以上 ビジネス/ファースト（${anytimeCards.length}件）</h4>
+        <div class="spotlight-cards">${anytimeCards.slice(0, 6).map(renderHnlCard).join('')}</div>
+      ` : '';
+
+      $('famcal-cards').innerHTML = `
+        <div class="sol-panel">
+          ${remAlertsHtml}
+          <h4 class="sol-subhead">🌺 長期休暇前後(±3日) ホノルル4人ビジネス以上 リアルタイム検知</h4>
+          ${liveCardsHtml}
+          ${anytimeHtml}
+          <h4 class="sol-subhead">📅 JAL 360日前(00:00 JST) / ANA 355日前(09:00 JST) 予約開始カレンダー（7日前＆前日に自動メール通知）</h4>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr><th>対象長期休暇（出発基準日）</th><th>JAL 360日前 予約開始</th><th>ANA 355日前 予約開始（A380 FLYING HONU）</th></tr>
+              </thead>
+              <tbody>${relTableRows}</tbody>
+            </table>
+          </div>
+          <div class="sol-banner">
+            <strong>💡 家族4人ホノルル・ビジネス攻略ポイント（自動監視 × 355/360日前手動の併用）</strong>
+            <ul class="hnl-tips-list">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     if (tab === 'solaseed') {
       if (!sol) {
