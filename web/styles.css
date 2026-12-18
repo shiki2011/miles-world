@@ -616,6 +616,15 @@ button, input, select { font-family: inherit; }
   border: 2px solid #ea580c;
   background: linear-gradient(180deg, #fff7ed 0%, #ffffff 100%);
 }
+.hnl-super-card {
+  border: 2px solid #dc2626;
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.12);
+}
+.hnl-display-only-card {
+  border: 1px dashed var(--border);
+  background: #faf9f6;
+  opacity: 0.86;
+}
 .hnl-strip {
   background: #ffedd5;
   border-left-color: #c2410c;
@@ -623,6 +632,11 @@ button, input, select { font-family: inherit; }
 .chip-hnl {
   background: #c2410c;
   color: #ffffff;
+}
+.chip-hnl-super {
+  background: #dc2626;
+  color: #ffffff;
+  font-weight: 700;
 }
 .chip-hnl-tier {
   background: #ffedd5;

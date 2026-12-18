@@ -44,6 +44,55 @@ HOLIDAY_RELEASE_TARGETS = [
 ]
 
 
+# Market benchmark average miles (per person, one-way) for Japan <-> Hawaii Business & First.
+# Only awards AT OR BELOW the alert ceiling qualify for priority push alerts;
+# expensive dynamic awards above the ceiling remain display-only on the website.
+HNL_BENCHMARK_OW: dict[str, dict[str, int]] = {
+    "Business": {"avg": 90_000, "alert_max": 85_000, "super_max": 65_000},
+    "First": {"avg": 120_000, "alert_max": 115_000, "super_max": 95_000},
+}
+
+
+def classify_hnl_deal(
+    cabin: str,
+    miles_1p: int,
+    is_roundtrip: bool = False,
+    live_avg_ow: dict[str, int] | None = None,
+) -> dict[str, Any]:
+    """Classify a Honolulu award as super_deal / good_deal (alert-eligible) vs display_only."""
+    cab_key = "First" if "First" in cabin else "Business"
+    spec = HNL_BENCHMARK_OW[cab_key]
+    mult = 2 if is_roundtrip else 1
+
+    # Anchor consistently to stable market average (90k OW Biz / 120k OW First) so sample swings never drop true Saver deals or promote 200k dynamic fares
+    avg_ref = spec["avg"] * mult
+    alert_max = spec["alert_max"] * mult
+    super_max = spec["super_max"] * mult
+    pct_diff = int(round(((miles_1p - avg_ref) / avg_ref) * 100)) if avg_ref > 0 else 0
+
+    if miles_1p <= super_max:
+        deal_tier = "super_deal"
+        alert_eligible = True
+        badge = f"🔥 平均比 {pct_diff:+d}% 超お得（最優先通知）"
+    elif miles_1p <= alert_max:
+        deal_tier = "good_deal"
+        alert_eligible = True
+        badge = f"✨ 平均比 {pct_diff:+d}% お得（通知対象）"
+    else:
+        deal_tier = "display_only"
+        alert_eligible = False
+        badge = f"📋 平均比 {pct_diff:+d}% 割高・表示のみ（通知外）"
+
+    return {
+        "deal_tier": deal_tier,
+        "alert_eligible": alert_eligible,
+        "benchmark_miles_1p": avg_ref,
+        "alert_max_miles_1p": alert_max,
+        "pct_vs_avg": pct_diff,
+        "deal_badge": badge,
+    }
+
+
 def fmt_date_ja(iso_date: str) -> str:
     d = dt.date.fromisoformat(iso_date)
     return f"{d.strftime('%Y/%m/%d')}({WEEKDAY_JA[d.weekday()]})"
@@ -103,7 +152,12 @@ def _detect_hnl_badge(product: str, aircraft: str, flight: str, cabin: str) -> s
     return f"🌺 {product} {cabin}"
 
 
-def _build_oneway_card(row: dict[str, Any], window_tag: str, tier: str) -> dict[str, Any]:
+def _build_oneway_card(
+    row: dict[str, Any],
+    window_tag: str,
+    tier: str,
+    live_avg_ow: dict[str, int] | None = None,
+) -> dict[str, Any]:
     orig, dest = row["origin"], row["dest"]
     direction = "往路（日本→ハワイ）" if orig in JAPAN_AIRPORTS else "復路（ハワイ→日本）"
     prog = normalize_program(row["program"])
@@ -122,13 +176,15 @@ def _build_oneway_card(row: dict[str, Any], window_tag: str, tier: str) -> dict[
     is_tyo = orig in TOKYO_AIRPORTS or dest in TOKYO_AIRPORTS
     stops = 0 if str(row.get("direct_avail") or "").lower() == "true" else (0 if row.get("flight") and "," not in str(row.get("flight")) else None)
     badge = _detect_hnl_badge(prod, row.get("aircraft") or "", row.get("flight") or "", cabin)
+    deal = classify_hnl_deal(cabin, miles_1p, is_roundtrip=False, live_avg_ow=live_avg_ow)
 
+    deal_bonus = 60 if deal["deal_tier"] == "super_deal" else (35 if deal["deal_tier"] == "good_deal" else -40)
     score = (
-        (60 if cabin == "First" else 45)
-        + (20 if is_tyo else 10)
-        + (15 if stops == 0 else 0)
-        + (15 if miles_1p <= 85_000 else (8 if miles_1p <= 115_000 else 0))
-        + min(seats, 9) * 1.5
+        deal_bonus
+        + (40 if cabin == "First" else 30)
+        + (18 if is_tyo else 8)
+        + (12 if stops == 0 else 0)
+        + min(seats, 9) * 1.2
     )
 
     return {
@@ -165,10 +221,16 @@ def _build_oneway_card(row: dict[str, Any], window_tag: str, tier: str) -> dict[
         "booking_url": prog_info.get("booking_url", "") if isinstance(prog_info, dict) else "",
         "score": round(score, 1),
         "trip_enriched": False,
+        **deal,
     }
 
 
-def _build_roundtrip_card(out_row: dict[str, Any], ret_row: dict[str, Any], window_tag: str) -> dict[str, Any]:
+def _build_roundtrip_card(
+    out_row: dict[str, Any],
+    ret_row: dict[str, Any],
+    window_tag: str,
+    live_avg_ow: dict[str, int] | None = None,
+) -> dict[str, Any]:
     od = dt.date.fromisoformat(out_row["date"])
     rd = dt.date.fromisoformat(ret_row["date"])
     nights = (rd - od).days
@@ -203,8 +265,10 @@ def _build_roundtrip_card(out_row: dict[str, Any], ret_row: dict[str, Any], wind
     cpp = round((cash_rt_1p - (tax_o + tax_r)) / rt_1p, 2) if (cash_rt_1p > (tax_o + tax_r) and rt_1p > 0) else None
     prog_info = PROGRAMS.get(prog_o)
     badge = _detect_hnl_badge(prod_o, out_row.get("aircraft") or "", out_row.get("flight") or "", out_row["cabin"])
+    deal = classify_hnl_deal(cabin, rt_1p, is_roundtrip=True, live_avg_ow=live_avg_ow)
 
-    score = 120 + (20 if "First" in cabin else 0) + (15 if out_row["origin"] in TOKYO_AIRPORTS else 5) + (15 if rt_1p <= 180_000 else 0)
+    deal_bonus = 85 if deal["deal_tier"] == "super_deal" else (55 if deal["deal_tier"] == "good_deal" else -35)
+    score = 100 + deal_bonus + (15 if "First" in cabin else 0) + (15 if out_row["origin"] in TOKYO_AIRPORTS else 5)
 
     return {
         "fingerprint": f"hnl_vip|rt4|{out_row['origin']}|{out_row['dest']}|{out_row['date']}|{ret_row['date']}|{cabin}|{prog_o}",
@@ -248,6 +312,7 @@ def _build_roundtrip_card(out_row: dict[str, Any], ret_row: dict[str, Any], wind
         "booking_url": prog_info.get("booking_url", "") if isinstance(prog_info, dict) else "",
         "score": round(score, 1),
         "trip_enriched": False,
+        **deal,
     }
 
 
@@ -333,6 +398,18 @@ def build_honolulu_watch(
     """
     today = today or dt.date.today()
 
+    # Compute live observed median miles per cabin (for transparent benchmark display)
+    obs_miles_by_cab: dict[str, list[int]] = collections.defaultdict(list)
+    for r in positive_hnl_prem_rows:
+        if (r.get("miles") or 0) > 0:
+            ck = "First" if "First" in (r.get("cabin") or "") else "Business"
+            obs_miles_by_cab[ck].append(int(round(r["miles"])))
+    live_avg_ow: dict[str, int] = {}
+    for ck, vals in obs_miles_by_cab.items():
+        if len(vals) >= 4:
+            vals.sort()
+            live_avg_ow[ck] = vals[len(vals) // 2]
+
     out_4_hol: dict[tuple[str, str], list[dict[str, Any]]] = collections.defaultdict(list) # (date, window) -> rows
     ret_4_hol: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)             # date -> rows
     out_2_hol: dict[tuple[str, str], list[dict[str, Any]]] = collections.defaultdict(list) # (date, window) -> rows (2+ seats)
@@ -362,7 +439,7 @@ def build_honolulu_watch(
                 else:
                     ret_4_hol[r["date"]].append(r)
             else:
-                anytime_4.append(_build_oneway_card(r, "通常期・先の日程", "anytime_4plus"))
+                anytime_4.append(_build_oneway_card(r, "通常期・先の日程", "anytime_4plus", live_avg_ow=live_avg_ow))
 
         if hol_tag:
             if is_out:
@@ -380,23 +457,23 @@ def build_honolulu_watch(
     rt_4_cards: list[dict[str, Any]] = []
     for (od_s, hol_tag), outs in out_4_hol.items():
         od = dt.date.fromisoformat(od_s)
-        best_o = min(outs, key=lambda x: (x["origin"] not in TOKYO_AIRPORTS, x["miles"]))
+        best_o = min(outs, key=lambda x: (x["miles"], x["origin"] not in TOKYO_AIRPORTS))
         for nights in (4, 5, 6, 3, 7, 8, 9, 10):
             rd_s = (od + dt.timedelta(days=nights)).isoformat()
             if rd_s in all_ret_4:
-                best_r = min(all_ret_4[rd_s], key=lambda x: (x["dest"] not in TOKYO_AIRPORTS, x["miles"]))
-                rt_4_cards.append(_build_roundtrip_card(best_o, best_r, hol_tag))
+                best_r = min(all_ret_4[rd_s], key=lambda x: (x["miles"], x["dest"] not in TOKYO_AIRPORTS))
+                rt_4_cards.append(_build_roundtrip_card(best_o, best_r, hol_tag, live_avg_ow=live_avg_ow))
                 break
 
     # Tier 2: One-way 4+ seats during holiday +/- 3d (both outbound and return)
     ow_4_cards: list[dict[str, Any]] = []
     for (od_s, hol_tag), outs in out_4_hol.items():
-        best_o = min(outs, key=lambda x: (x["origin"] not in TOKYO_AIRPORTS, x["miles"]))
-        ow_4_cards.append(_build_oneway_card(best_o, hol_tag, "oneway_4plus"))
+        best_o = min(outs, key=lambda x: (x["miles"], x["origin"] not in TOKYO_AIRPORTS))
+        ow_4_cards.append(_build_oneway_card(best_o, hol_tag, "oneway_4plus", live_avg_ow=live_avg_ow))
     for rd_s, rets in ret_4_hol.items():
         hol_tag = holiday_window_plus_minus_3d(dt.date.fromisoformat(rd_s)) or "長期休暇前後"
-        best_r = min(rets, key=lambda x: (x["dest"] not in TOKYO_AIRPORTS, x["miles"]))
-        ow_4_cards.append(_build_oneway_card(best_r, hol_tag, "oneway_4plus"))
+        best_r = min(rets, key=lambda x: (x["miles"], x["dest"] not in TOKYO_AIRPORTS))
+        ow_4_cards.append(_build_oneway_card(best_r, hol_tag, "oneway_4plus", live_avg_ow=live_avg_ow))
 
     # Tier 3: Split 2+2 seats on same date during holiday +/- 3d (2 distinct flights/airports/carriers with >=2 seats each)
     split_cards: list[dict[str, Any]] = []
@@ -414,10 +491,14 @@ def build_honolulu_watch(
                 # Only surface as split_2plus2 when neither leg alone already had 4 seats (otherwise Tier 2 covers it)
                 if max(a["seats"], b["seats"]) < 4:
                     m4 = int(round(a["miles"])) * 2 + int(round(b["miles"])) * 2
+                    m1 = int(round(m4 / 4))
+                    cab_comb = f"{a['cabin']} + {b['cabin']}" if a["cabin"] != b["cabin"] else a["cabin"]
+                    deal = classify_hnl_deal(cab_comb, m1, is_roundtrip=False, live_avg_ow=live_avg_ow)
                     prog_a = normalize_program(a["program"])
                     prog_b = normalize_program(b["program"])
                     pa = calc_all_currencies(prog_a, int(round(a["miles"])) * 2)
                     pb = calc_all_currencies(prog_b, int(round(b["miles"])) * 2)
+                    split_score = 92.0 if deal["deal_tier"] == "super_deal" else (78.0 if deal["deal_tier"] == "good_deal" else 20.0)
                     split_cards.append({
                         "fingerprint": f"hnl_vip|split22|{direction_lbl}|{d_s}|{a['origin']}-{a['dest']}|{b['origin']}-{b['dest']}",
                         "tier": "split_2plus2",
@@ -430,12 +511,12 @@ def build_honolulu_watch(
                         "dest_ja": f"{AIRPORT_NAMES_JA.get(a['dest'], a['dest'])} / {AIRPORT_NAMES_JA.get(b['dest'], b['dest'])}",
                         "date": d_s,
                         "date_ja": fmt_date_ja(d_s),
-                        "cabin": f"{a['cabin']} + {b['cabin']}" if a["cabin"] != b["cabin"] else a["cabin"],
+                        "cabin": cab_comb,
                         "product": f"{a.get('product') or prog_a}({int(a['seats'])}席) ＋ {b.get('product') or prog_b}({int(b['seats'])}席)",
                         "program": prog_a if prog_a == prog_b else f"{prog_a} / {prog_b}",
                         "flagship_badge": "💡 同日2+2便分割 4席確保可能",
                         "seats": int(a["seats"]) + int(b["seats"]),
-                        "miles_1p": int(round(m4 / 4)),
+                        "miles_1p": m1,
                         "miles_4p": m4,
                         "tax_jpy_4p": None,
                         "amex_4p": (pa.get("amex_best") + pb.get("amex_best")) if (pa.get("amex_best") and pb.get("amex_best")) else None,
@@ -450,14 +531,15 @@ def build_honolulu_watch(
                         "stops": None,
                         "availability_id": a.get("availability_id") or "",
                         "booking_url": (PROGRAMS.get(prog_a) or {}).get("booking_url", ""),
-                        "score": 82.0,
+                        "score": split_score,
                         "trip_enriched": False,
+                        **deal,
                     })
 
-    rt_4_cards.sort(key=lambda x: (-x["score"], x["rt_miles_1p"], x["out_date"]))
-    ow_4_cards.sort(key=lambda x: (-x["score"], x["miles_1p"], x["date"]))
-    split_cards.sort(key=lambda x: (-x["score"], x["miles_4p"], x["date"]))
-    anytime_4.sort(key=lambda x: (-x["score"], x["miles_1p"], x["date"]))
+    rt_4_cards.sort(key=lambda x: (not x["alert_eligible"], -x["score"], x["rt_miles_1p"], x["out_date"]))
+    ow_4_cards.sort(key=lambda x: (not x["alert_eligible"], -x["score"], x["miles_1p"], x["date"]))
+    split_cards.sort(key=lambda x: (not x["alert_eligible"], -x["score"], x["miles_4p"], x["date"]))
+    anytime_4.sort(key=lambda x: (not x["alert_eligible"], -x["score"], x["miles_1p"], x["date"]))
 
     # Deduplicate anytime_4 to distinct (origin, dest, cabin, program, month)
     anytime_curated: list[dict[str, Any]] = []
@@ -471,14 +553,28 @@ def build_honolulu_watch(
                 break
 
     release_cal = compute_hnl_release_calendar(today)
+    all_hol = rt_4_cards + ow_4_cards + split_cards
+    alert_eligible_hits = sum(1 for x in all_hol if x.get("alert_eligible"))
+    display_only_hits = sum(1 for x in all_hol if not x.get("alert_eligible"))
 
     return {
+        "benchmarks": {
+            "business_avg_ow": HNL_BENCHMARK_OW["Business"]["avg"],
+            "business_alert_max_ow": HNL_BENCHMARK_OW["Business"]["alert_max"],
+            "business_super_max_ow": HNL_BENCHMARK_OW["Business"]["super_max"],
+            "first_avg_ow": HNL_BENCHMARK_OW["First"]["avg"],
+            "first_alert_max_ow": HNL_BENCHMARK_OW["First"]["alert_max"],
+            "first_super_max_ow": HNL_BENCHMARK_OW["First"]["super_max"],
+            "live_median_ow": live_avg_ow,
+        },
         "counts": {
             "roundtrip_4plus": len(rt_4_cards),
             "oneway_4plus": len(ow_4_cards),
             "split_2plus2": len(split_cards),
             "anytime_4plus": len(anytime_4),
-            "total_holiday_hits": len(rt_4_cards) + len(ow_4_cards) + len(split_cards),
+            "total_holiday_hits": len(all_hol),
+            "alert_eligible_hits": alert_eligible_hits,
+            "display_only_hits": display_only_hits,
         },
         "roundtrip_4plus": rt_4_cards[:12],
         "oneway_4plus": ow_4_cards[:16],

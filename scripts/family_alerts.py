@@ -910,6 +910,9 @@ def select_new_deals_for_email(
             + list(honolulu_watch.get("split_2plus2") or [])
         )
         for deal in hnl_candidates:
+            # Only push-alert genuinely discounted / below-average Honolulu awards; expensive dynamic fares stay display-only!
+            if not deal.get("alert_eligible"):
+                continue
             fp = deal["fingerprint"]
             miles_metric = deal.get("rt_miles_1p") or deal.get("miles_1p") or 0
             prev = notified.get(fp)
@@ -1173,16 +1176,19 @@ def render_email_digest(
                 route_title = f"{html.escape(h['direction'])}：{html.escape(h['origin_ja'])} → {html.escape(h['dest_ja'])}"
                 date_line = f"📅 <strong>{html.escape(h['date_ja'])}</strong> ・ {h['seats']}席確認 ・ {html.escape(h['product'])}（{html.escape(h['program'])}）"
                 miles_line = f"<strong>4人片道合計：{h['miles_4p']:,} マイル</strong> <span style='font-size:12px;color:#64748B;'>（1人片道 {h['miles_1p']:,}mi）</span>"
+            deal_badge_html = f"<span style='display:inline-block;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin-right:6px;'>{html.escape(h['deal_badge'])}</span>" if h.get("deal_badge") else ""
+            bench_note = f"（基準平均 {h['benchmark_miles_1p']:,}mi比 {h['pct_vs_avg']:+d}%）" if h.get("benchmark_miles_1p") else ""
             hnl_cards.append(f"""
             <div style="background:#FFF7ED;border:2px solid #EA580C;border-radius:10px;padding:15px 17px;margin-bottom:12px;">
               <div style="margin-bottom:6px;">
+                {deal_badge_html}
                 <span style="display:inline-block;background:#C2410C;color:#FFFFFF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin-right:6px;">{html.escape(h['tier_label'])}</span>
                 <span style="display:inline-block;background:#0D1B2A;color:#F8F6F1;font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;margin-right:6px;">{html.escape(h['window_tag'])}</span>
                 <span style="display:inline-block;background:#B3873B;color:#FFFFFF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;">{html.escape(h['flagship_badge'])}</span>
               </div>
               <div style="font-size:16px;font-weight:700;color:#7C2D12;margin-bottom:4px;">{route_title}</div>
               <div style="font-size:13px;color:#334155;margin-bottom:6px;">{date_line}</div>
-              <div style="font-size:14px;color:#0D1B2A;margin-bottom:8px;">{miles_line}</div>
+              <div style="font-size:14px;color:#0D1B2A;margin-bottom:8px;">{miles_line} <span style="font-size:12px;color:#B91C1C;font-weight:700;">{html.escape(bench_note)}</span></div>
               <div style="margin-bottom:10px;">{''.join(pts_b)}</div>
               <div>{book_a}</div>
             </div>
