@@ -290,9 +290,11 @@ def analyze(
                 "availability_id": row.get("availability_id") or "",
                 "direct_avail": row.get("direct_avail") or "",
             }
+            is_domestic_jp = (orig in JAPAN_AIRPORTS and dest in JAPAN_AIRPORTS)
             if st == "positive" and seats >= 4 and (orig in JAPAN_AIRPORTS or dest in JAPAN_AIRPORTS):
-                positive_jp_4_rows.append(slim)
-            if st == "positive" and cab == "First" and seats >= 2:
+                if not (is_domestic_jp and cab in ("Business", "First")):
+                    positive_jp_4_rows.append(slim)
+            if st == "positive" and cab == "First" and seats >= 2 and not is_domestic_jp:
                 positive_first_2_rows.append(slim)
 
             # Route-date non-additive map
@@ -342,15 +344,16 @@ def analyze(
 
             if st == "positive":
 
-                # Japan 4+ & 2+ seats spotlights
+                # Japan 4+ & 2+ seats spotlights (domestic: Economy only)
                 if orig in JAPAN_AIRPORTS or dest in JAPAN_AIRPORTS:
-                    if seats >= 4:
-                        jp_group_4[(orig, dest, cab, prog, prod)].append(slim)
-                    if seats >= 2:
-                        jp_group_2[(orig, dest, cab, prog, prod)].append(slim)
+                    if not (is_domestic_jp and cab in ("Business", "First")):
+                        if seats >= 4:
+                            jp_group_4[(orig, dest, cab, prog, prod)].append(slim)
+                        if seats >= 2:
+                            jp_group_2[(orig, dest, cab, prog, prod)].append(slim)
 
-                # Rare First Class group seats
-                if cab == "First":
+                # Rare First Class group seats (international First only)
+                if cab == "First" and not is_domestic_jp:
                     if seats >= 2:
                         first_2plus_count += 1
                         first_2plus_routes[(orig, dest, prog, prod)].append(slim)
@@ -678,12 +681,12 @@ def analyze(
     )[:20]
 
     biz_top30 = sorted(
-        [x for x in all_unique_best if x["cabin"] == "Business" and x["status"] == "positive"],
+        [x for x in all_unique_best if x["cabin"] == "Business" and x["status"] == "positive" and not (x["origin"] in JAPAN_AIRPORTS and x["dest"] in JAPAN_AIRPORTS)],
         key=lambda x: (not x["is_japan"], x["miles"])
     )[:30]
 
     first_top30 = sorted(
-        [x for x in all_unique_best if x["cabin"] == "First" and x["status"] == "positive"],
+        [x for x in all_unique_best if x["cabin"] == "First" and x["status"] == "positive" and not (x["origin"] in JAPAN_AIRPORTS and x["dest"] in JAPAN_AIRPORTS)],
         key=lambda x: (not x["is_japan"], x["miles"])
     )[:30]
 
@@ -694,7 +697,7 @@ def analyze(
     )[:20]
 
     bucket_list_top20 = sorted(
-        [x for x in all_unique_best if x["cabin"] == "First" and x["status"] == "positive" and (
+        [x for x in all_unique_best if x["cabin"] == "First" and x["status"] == "positive" and not (x["origin"] in JAPAN_AIRPORTS and x["dest"] in JAPAN_AIRPORTS) and (
             x["product"] in ("ANA", "JAL", "Singapore", "Etihad", "Lufthansa", "Qatar")
         )],
         key=lambda x: (x["product"] not in ("ANA", "JAL"), not x["is_japan"], x["miles"])

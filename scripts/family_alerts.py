@@ -58,6 +58,7 @@ METRO_LABELS: dict[str, str] = {
 JAPAN_AIRPORTS = set(METRO_MAP.keys()) | {
     "SDJ", "HIJ", "KMJ", "MYJ", "TAK", "KMI", "OIT", "NGS", "KMQ", "TOY",
 }
+TOKYO_AIRPORTS = {"HND", "NRT"}
 NEAR_ASIA = {"ICN", "GMP", "PUS", "TPE", "TSA", "KHH", "HKG", "MFM", "PVG", "SHA", "PEK", "PKX", "GUM", "MNL"}
 SE_ASIA = {"SIN", "BKK", "KUL", "DPS", "SGN", "HAN", "DAD"}
 MID_PACIFIC = {"HNL", "KOA", "SYD", "MEL", "BNE", "AKL"}
@@ -228,11 +229,13 @@ def detect_flagship_badge(
 
 def max_recommended_rt_miles(dest: str, cabin: str) -> int:
     reg = dest_region(dest)
+    if reg == "domestic":
+        # Domestic Japan: Economy ONLY, judged strictly by minimum miles (e.g., UA 12k RT / AA・Atmos 15k RT)
+        return 20_000 if cabin == "Economy" else 0
     if cabin == "First":
         return 450_000
     if cabin == "Business":
         return {
-            "domestic": 60_000,
             "near_asia": 120_000,
             "se_asia": 210_000,
             "mid_pacific": 240_000,
@@ -240,14 +243,12 @@ def max_recommended_rt_miles(dest: str, cabin: str) -> int:
         }[reg]
     if cabin == "Premium Economy":
         return {
-            "domestic": 40_000,
             "near_asia": 75_000,
             "se_asia": 120_000,
             "mid_pacific": 150_000,
             "long_haul": 190_000,
         }[reg]
     return {
-        "domestic": 24_000,
         "near_asia": 45_000,
         "se_asia": 65_000,
         "mid_pacific": 95_000,
@@ -326,15 +327,15 @@ def build_pair_record(
         p_o4 = calc_all_currencies(prog, out_miles * 4)
         p_r4 = calc_all_currencies(prog_ret, ret_miles * 4)
         pts_1p = {
-            "amex_best": (p_o1["amex_best"] + p_r1["amex_best"]) if (p_o1["amex_best"] and p_r1["amex_best"]) else None,
-            "mb_points": (p_o1["mb_points"] + p_r1["mb_points"]) if (p_o1["mb_points"] and p_r1["mb_points"]) else None,
-            "vpoint_best": (p_o1["vpoint_best"] + p_r1["vpoint_best"]) if (p_o1["vpoint_best"] and p_r1["vpoint_best"]) else None,
-            "transfer_category": p_o1.get("transfer_tier", ""),
+            "amex_best": (p_o1.get("amex_best") + p_r1.get("amex_best")) if (p_o1.get("amex_best") and p_r1.get("amex_best")) else None,
+            "mb_points": (p_o1.get("mb_points") + p_r1.get("mb_points")) if (p_o1.get("mb_points") and p_r1.get("mb_points")) else None,
+            "vpoint_best": (p_o1.get("vpoint_best") + p_r1.get("vpoint_best")) if (p_o1.get("vpoint_best") and p_r1.get("vpoint_best")) else None,
+            "transfer_tier": p_o1.get("transfer_tier", ""),
         }
         pts_4p = {
-            "amex_best": (p_o4["amex_best"] + p_r4["amex_best"]) if (p_o4["amex_best"] and p_r4["amex_best"]) else None,
-            "mb_points": (p_o4["mb_points"] + p_r4["mb_points"]) if (p_o4["mb_points"] and p_r4["mb_points"]) else None,
-            "vpoint_best": (p_o4["vpoint_best"] + p_r4["vpoint_best"]) if (p_o4["vpoint_best"] and p_r4["vpoint_best"]) else None,
+            "amex_best": (p_o4.get("amex_best") + p_r4.get("amex_best")) if (p_o4.get("amex_best") and p_r4.get("amex_best")) else None,
+            "mb_points": (p_o4.get("mb_points") + p_r4.get("mb_points")) if (p_o4.get("mb_points") and p_r4.get("mb_points")) else None,
+            "vpoint_best": (p_o4.get("vpoint_best") + p_r4.get("vpoint_best")) if (p_o4.get("vpoint_best") and p_r4.get("vpoint_best")) else None,
         }
 
     v_out = estimate_cash_and_cpp(out_row["origin"], dest, cabin, out_miles, out_tax_jpy)
@@ -354,21 +355,37 @@ def build_pair_record(
     if ret_stops is None and ret_row.get("flight") and "," not in str(ret_row.get("flight")):
         ret_stops = 0
 
+    is_domestic_rt = (out_row["origin"] in JAPAN_AIRPORTS and dest in JAPAN_AIRPORTS)
     after_work_fri = bool(category == "fri_sun" and out_dep_h is not None and out_dep_h >= 17 and (out_stops in (0, None)))
-    flagship = detect_flagship_badge(
-        out_row.get("product") or prog,
-        out_row.get("aircraft") or ret_row.get("aircraft") or "",
-        out_row.get("flight") or ret_row.get("flight") or "",
-        out_row["origin"],
-        dest,
-        cabin,
+    flagship = (
+        f"💴 国内最小マイル({rt_miles_1p:,}mi往復)"
+        if (is_domestic_rt and rt_miles_1p <= 15_000)
+        else detect_flagship_badge(
+            out_row.get("product") or prog,
+            out_row.get("aircraft") or ret_row.get("aircraft") or "",
+            out_row.get("flight") or ret_row.get("flight") or "",
+            out_row["origin"],
+            dest,
+            cabin,
+        )
     )
 
-    cabin_bonus = {"First": 45, "Business": 32, "Premium Economy": 16, "Economy": 10}.get(cabin, 5)
-    tax_bonus = 14 if (rt_tax_jpy_1p > 0 and rt_tax_jpy_1p <= 20_000) else (6 if rt_tax_jpy_1p <= 45_000 else 0)
+    if is_domestic_rt:
+        # Domestic Japan: judge strictly by minimum miles (Economy only)
+        min_mile_bonus = (
+            48 if rt_miles_1p <= 12_000
+            else (40 if rt_miles_1p <= 15_000 else (30 if rt_miles_1p <= 18_000 else 20))
+        )
+        # Continuous tie-breaker so lower miles ALWAYS rank higher among domestic options
+        min_mile_bonus += max(0.0, (20_000 - rt_miles_1p) / 800.0)
+        cabin_bonus = min_mile_bonus
+        affordability_bonus = 14
+    else:
+        cabin_bonus = {"First": 45, "Business": 32, "Premium Economy": 16, "Economy": 10}.get(cabin, 5)
+        affordability_bonus = 14 if rt_miles_1p <= 130_000 else (8 if rt_miles_1p <= 170_000 else 0)
+    tax_bonus = 14 if (rt_tax_jpy_1p <= 20_000) else (6 if rt_tax_jpy_1p <= 45_000 else 0)
     seat_bonus = min(min_seats, 9) * 1.2
     cpp_bonus = min((cpp or 2.0) * 3.0, 22)
-    affordability_bonus = 14 if rt_miles_1p <= 130_000 else (8 if rt_miles_1p <= 170_000 else 0)
     metro_bonus = 5 if metro in ("TYO", "OSA") else 0
     window_bonus = 10 if window_tag in ("お盆ピーク", "ゴールデンウィーク", "年末年始(12/20-1/5)", "春休み(3/20-4/5)", "夏休み(7/25-8/31)", "10月最終週付近", "金曜発→日曜戻") else 4
     same_prog_bonus = 5 if prog == prog_ret else 0
@@ -468,8 +485,13 @@ def extract_family_calendar_deals(
         elif dest_jp and not orig_jp:
             ret_idx[(metro_of(dest), orig, cab, d_s)].append(r)
         elif orig_jp and dest_jp and metro_of(orig) != metro_of(dest):
-            out_idx[(metro_of(orig), dest, cab, d_s)].append(r)
-            ret_idx[(metro_of(dest), orig, cab, d_s)].append(r)
+            # Domestic Japan: Economy ONLY AND strictly HND/NRT outbound -> domestic dest -> HND/NRT return
+            if cab != "Economy":
+                continue
+            if orig in TOKYO_AIRPORTS and dest not in TOKYO_AIRPORTS:
+                out_idx[("TYO", dest, cab, d_s)].append(r)
+            elif dest in TOKYO_AIRPORTS and orig not in TOKYO_AIRPORTS:
+                ret_idx[("TYO", orig, cab, d_s)].append(r)
 
     def pick_best_pair(outs: list[dict[str, Any]], rets: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
         by_prog_out: dict[str, dict[str, Any]] = {}
@@ -583,6 +605,9 @@ def extract_rare_first_duo(
     grouped: dict[tuple[str, str, str, str], list[dict[str, Any]]] = collections.defaultdict(list)
     for r in positive_first_rows:
         if (r.get("seats") or 0) < min_seats or (r.get("miles") or 0) <= 0:
+            continue
+        # Exclude Japan domestic First Class from international flagship Rare First alerts
+        if r["origin"] in JAPAN_AIRPORTS and r["dest"] in JAPAN_AIRPORTS:
             continue
         prog = normalize_program(r["program"])
         prod = (r.get("product") or prog).strip()
@@ -757,9 +782,13 @@ def enrich_with_seats_aero_trips(
             if changed:
                 _, dep_h = parse_clock_hour(d.get("out_dep_time") or "")
                 d["after_work_fri"] = bool(cat == "fri_sun" and dep_h is not None and dep_h >= 17 and d.get("out_stops") == 0)
-                d["flagship_badge"] = detect_flagship_badge(
-                    d["product"], d["out_aircraft"] or d["ret_aircraft"], d["out_flight"] or d["ret_flight"],
-                    d["out_origin"], d["dest"], d["cabin"],
+                d["flagship_badge"] = (
+                    f"💴 国内最小マイル({d['rt_miles_1p']:,}mi往復)"
+                    if (d.get("is_domestic") and d["rt_miles_1p"] <= 15_000)
+                    else detect_flagship_badge(
+                        d["product"], d["out_aircraft"] or d["ret_aircraft"], d["out_flight"] or d["ret_flight"],
+                        d["out_origin"], d["dest"], d["cabin"],
+                    )
                 )
                 if d["after_work_fri"]:
                     d["score"] = round(d["score"] + 18, 1)
