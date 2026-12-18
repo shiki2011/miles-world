@@ -329,7 +329,7 @@ def build_pair_record(
             "amex_best": (p_o1["amex_best"] + p_r1["amex_best"]) if (p_o1["amex_best"] and p_r1["amex_best"]) else None,
             "mb_points": (p_o1["mb_points"] + p_r1["mb_points"]) if (p_o1["mb_points"] and p_r1["mb_points"]) else None,
             "vpoint_best": (p_o1["vpoint_best"] + p_r1["vpoint_best"]) if (p_o1["vpoint_best"] and p_r1["vpoint_best"]) else None,
-            "transfer_category": p_o1["transfer_category"],
+            "transfer_category": p_o1.get("transfer_tier", ""),
         }
         pts_4p = {
             "amex_best": (p_o4["amex_best"] + p_r4["amex_best"]) if (p_o4["amex_best"] and p_r4["amex_best"]) else None,
@@ -420,7 +420,7 @@ def build_pair_record(
         "mb_4p": pts_4p.get("mb_points"),
         "vpt_1p": pts_1p.get("vpoint_best"),
         "vpt_4p": pts_4p.get("vpoint_best"),
-        "transfer_category": pts_1p.get("transfer_category", ""),
+        "transfer_category": pts_1p.get("transfer_tier", ""),
         "est_cash_rt_1p": est_cash_rt_1p if est_cash_rt_1p > 0 else None,
         "cpp_jpy": cpp,
         "score": score,
@@ -650,7 +650,7 @@ def extract_rare_first_duo(
             "mb_2p": pts_2p.get("mb_points"),
             "vpt_1p": pts_1p.get("vpoint_best"),
             "vpt_2p": pts_2p.get("vpoint_best"),
-            "transfer_category": pts_1p.get("transfer_category", ""),
+            "transfer_category": pts_1p.get("transfer_tier", ""),
             "est_cash_1p": cash_1p if cash_1p > 0 else None,
             "cpp_jpy": cpp,
             "score": score,
