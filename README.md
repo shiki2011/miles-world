@@ -15,9 +15,10 @@
 - **完全無料 × パスコード保護（Zero-Backend AES-256-GCM）**：
   - 公開 GitHub リポジトリの無料 GitHub Pages でそのまま運用可能。
   - ビルド時に分析データ全体を `PBKDF2-HMAC-SHA256 (600,000回) + AES-256-GCM` で暗号化（`dist/data/vault.enc.json`）。ブラウザ内の Web Crypto API で復号されるまで中身は一切表示されません。
-- **週次自動更新 ＆ リクエストベース更新（Seats.aero Pro API）**：
-  - 毎週月曜 00:00 JST に GitHub Actions が自動起動し、わずか **約25〜40コール**（Pro会員上限 1,000コール/日の4%未満）で日本発着＆世界主要F/J路線を更新。
-  - 必要な時だけ GitHub Actions の **Run workflow** から出発空港・到着空港・クラスを指定してオンデマンド更新も可能！
+- **1日3回自動監視（開放スナイパー）＋ `/trips` 便詳細深掘り ＋ メール通知（完全無料）**：
+  - **00:15 JST（JAL 360日前開放直後）**・**06:00 JST（全22路線束フル更新＆サイト公開）**・**09:15 JST（ANA 355日前開放直後）** の1日3回自動稼働（合計 約100〜150 APIコール/日＝Pro上限1,000の15%未満）。
+  - 上位候補を `/partnerapi/trips` で自動深掘りし、**金曜17時以降発・直行便（仕事・学校終わり出発）** や **JAL A350-1000 / ANA FLYING HONU / THE Room / SQ A380 Suites / LH B747-8** 等の実機材・発着時刻を自動判定。
+  - **4人家族（金曜発→日曜戻・10月最終週 10/20〜11/4・春休み 3/20-4/5・GW・夏休み 7/25-8/31・SW・年末年始 12/20-1/5・3連休）** と **友人2人・夫婦向け希少ファースト2席以上** の新着を HTML メールで自動プッシュ通知（14日間重複スキップ機能付き）。
 
 ---
 
@@ -36,23 +37,29 @@ git remote add origin https://github.com/<あなたのID>/<リポジトリ名>.g
 git push -u origin main
 ```
 
-### 2. GitHub Secrets に 2 つ登録
+### 2. GitHub Secrets に登録（必須2つ ＋ メール通知用3つ）
 リポジトリの **Settings → Secrets and variables → Actions → New repository secret** で以下を追加します：
 
-| Secret 名 | 内容 | 取得方法 |
-|---|---|---|
-| `SITE_PASSWORD` | サイト閲覧用のパスコード（推測されにくい12文字以上推奨） | 任意の強力なパスフレーズ |
-| `SEATS_AERO_API_KEY` | Seats.aero Pro API キー（`pro_...`） | [seats.aero](https://seats.aero/) ログイン → Settings → API |
+| Secret 名 | 必須/任意 | 内容 | 取得方法 |
+|---|---|---|---|
+| `SITE_PASSWORD` | 必須 | サイト閲覧用のパスコード（推測されにくい12文字以上推奨） | 任意の強力なパスフレーズ |
+| `SEATS_AERO_API_KEY` | 毎日更新に必須 | Seats.aero Pro API キー（`pro_...`） | [seats.aero](https://seats.aero/) ログイン → Settings → API |
+| `ALERT_EMAIL_TO` | 通知用 | 家族アラートの受信先メールアドレス（複数時はカンマ区切り） | ご自身のメールアドレス |
+| `SMTP_USER` | 通知用 | 送信元 Gmail アドレス | ご自身の Gmail アドレス |
+| `SMTP_PASS` | 通知用 | Gmail アプリパスワード（16桁・スペースなし） | Googleアカウント → セキュリティ → 2段階認証 → アプリパスワード |
+
+*(※ `SMTP_HOST` / `SMTP_PORT` は未設定時に `smtp.gmail.com` / `465` が自動適用されます。メール通知Secretsが未設定でも毎日のサイト更新はそのまま正常稼働します)*
 
 > **セキュリティ補足**：`SITE_PASSWORD` で暗号化された `vault.enc.json` のみが公開 Pages に配置されます。十分に長いパスフレーズ（例：英数字記号12文字以上）を設定することでオフライン総当たり耐性を高く保てます。さらにサーバー側認証（Googleログイン等）が必要な場合は、同じ `dist/` を **Cloudflare Pages + Cloudflare Access（50名まで無料）** にデプロイする構成も選べます。
 
 ### 3. GitHub Pages を有効化
 リポジトリの **Settings → Pages → Build and deployment → Source** を **GitHub Actions** に変更します。
 
-### 4. 初回デプロイ実行（または毎週自動更新）
-- リポジトリの **Actions → Weekly & On-Demand Award Sync + Encrypted Pages Deploy → Run workflow** をクリック。
+### 4. 初回デプロイ実行（または1日3回自動監視）
+- リポジトリの **Actions → 3x Daily Award Sync + Release Sniper + Family & Rare First Alerts → Run workflow** をクリック。
 - **即座にベースライン（43万件分析）を公開したい場合**：`mode = rebuild_only` を選んで実行すると、同梱の暗号化済 `data/baseline_vault.enc.json` を使って約30秒で公開されます（`SEATS_AERO_API_KEY` 設定前でも即公開可能）。
-- **最新データへ更新したい場合**：`SEATS_AERO_API_KEY` と `SITE_PASSWORD` を登録後、`mode = weekly`（日本発着＋主要路線20束を自動取得）または `mode = custom`（指定路線だけリクエスト取得）を実行すると、約1分で暗号化ビルド＆公開が完了します。以降は毎週月曜 00:00 JST に自動更新されます。
+- **最新データへ更新したい場合**：`SEATS_AERO_API_KEY` と `SITE_PASSWORD` を登録後、`mode = daily`（全22路線束＋`/trips`深掘り＆公開）または `mode = sniper`（開放直後スナイパー速報のみ）を実行します。以降は **毎日 00:15 / 06:00 / 09:15 JST** に自動稼働します。
+- **メール通知の動作テスト**：`ALERT_EMAIL_TO`・`SMTP_USER`・`SMTP_PASS` を登録後、`Run workflow` で **`4人家族＆希少Fアラートメールを今すぐ強制テスト送信`** にチェックを入れて実行すると、即座にテストメールが届きます。
 
 ---
 

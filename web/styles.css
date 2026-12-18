@@ -465,6 +465,100 @@ button, input, select { font-family: inherit; }
 }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
+/* ================= FAMILY CALENDAR SPOTLIGHT ================= */
+.family-calendar-box {
+  margin-top: 2.8rem;
+  padding: 2rem 1.8rem;
+  background: linear-gradient(180deg, #ffffff 0%, #fbf9f4 100%);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--brass);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.famcal-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.4rem;
+}
+.famcal-header h3 {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-serif);
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  color: var(--bg-navy);
+}
+.famcal-summary {
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+  background: var(--bg-tinted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 1rem;
+  margin-bottom: 1.25rem;
+}
+.famcal-date-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f5f1e6;
+  border-left: 3px solid var(--brass);
+  padding: 0.45rem 0.75rem;
+  border-radius: 4px;
+  margin: 0.55rem 0 0.75rem;
+  font-size: 0.86rem;
+  color: var(--bg-navy);
+}
+.famcal-date-strip span {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: var(--bg-navy);
+  color: #fff;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+.famcal-empty {
+  grid-column: 1 / -1;
+  padding: 2rem;
+  text-align: center;
+  color: var(--ink-muted);
+  background: #fff;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+.famcal-flight-meta {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  background: #f6f3eb;
+  border-radius: 4px;
+  padding: 0.35rem 0.6rem;
+  margin-bottom: 0.65rem;
+  line-height: 1.45;
+}
+.rare-first-card {
+  border-color: #dfc793;
+  border-top: 3px solid var(--brass);
+  background: linear-gradient(180deg, #fffdf8 0%, #ffffff 100%);
+}
+.rare-first-strip {
+  background: #fbf3df;
+  border-left-color: #9e7325;
+}
+.chip-gold {
+  background: #fdf3dc;
+  color: #825b16;
+  border: 1px solid #e2c582;
+}
+.chip-night {
+  background: #f3e8ff;
+  color: #6b21a8;
+  border: 1px solid #d8b4fe;
+}
+
 /* ================= SECTIONS ================= */
 .section { padding: 4.5rem 0; }
 .section-tinted {

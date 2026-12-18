@@ -163,6 +163,28 @@
             <button type="button" data-tab="duo2">日本発 友人2人・夫婦（2席以上 実空席確認済）</button>
           </div>
           <div class="spotlight-cards" id="spotlight-cards"></div>
+
+          <!-- Family 4 Calendar & Rare First 2+ Seats Spotlight (3x Daily Alert Targets) -->
+          <div class="family-calendar-box" id="family-calendar">
+            <div class="famcal-header">
+              <div>
+                <span class="chapter-num">3x DAILY SNIPER ALERT · /TRIPS FLIGHT DETAILS</span>
+                <h3>4人家族 往復カレンダー ＆ 希少ファースト2席速報</h3>
+                <p class="section-desc">
+                  <strong>金曜往路→日曜復路（金曜夜17時以降・直行便を優遇）</strong>・<strong>10月最終週付近(10/20〜11/4)</strong>・<strong>日本の長期休暇（春休み 3/20-4/5・GW・夏休み 7/25-8/31・SW・年末年始 12/20-1/5・3連休）</strong>の往復4席以上と、<strong>友人2人・夫婦向けの超希少ファースト2席以上</strong>を、JAL/ANA開放直後を含む1日3回スキャン＆<code>/trips</code>便詳細連携で自動監視・メール通知します。
+                </p>
+              </div>
+              <span class="chip chip-ok">1日3回監視（00:15 / 06:00 / 09:15 JST）</span>
+            </div>
+            <div class="sub-tabs" id="famcal-tabs">
+              <button type="button" data-fcal="late_oct" class="active">10月最終週付近 (10/20〜11/4)</button>
+              <button type="button" data-fcal="fri_sun">金曜往路 → 日曜復路 (週末2泊3日)</button>
+              <button type="button" data-fcal="long_holidays">日本の長期休暇 (春3/20-4/5・GW・夏7/25-8/31・年末年始12/20-1/5)</button>
+              <button type="button" data-fcal="rare_first_duo">🥂 希少ファースト 2席以上速報（友人・夫婦）</button>
+            </div>
+            <div class="famcal-summary" id="famcal-summary"></div>
+            <div class="spotlight-cards" id="famcal-cards"></div>
+          </div>
         </div>
       </section>
 
@@ -479,19 +501,19 @@
     <div class="modal-backdrop" data-close="modal"></div>
     <div class="modal-panel">
       <div class="modal-head">
-        <h3>最新データの週次自動更新 ＆ リクエスト更新（無料枠）</h3>
+        <h3>1日3回自動監視（開放スナイパー）・/trips便詳細 ＆ メール通知（無料枠）</h3>
         <button type="button" class="modal-close" data-close="modal" aria-label="閉じる">×</button>
       </div>
       <div class="modal-body">
-        <p>このサイトは <strong>GitHub Actions + GitHub Pages（完全無料）</strong> と <strong>Seats.aero Pro API（1日1,000コール枠）</strong> を組み合わせて自動更新されます。</p>
+        <p>このサイトは <strong>GitHub Actions + GitHub Pages（完全無料）</strong> と <strong>Seats.aero Pro API（1日1,000コール枠）</strong> を組み合わせ、1日合計 <strong>約100〜150コール（上限の15%未満）</strong> で稼働します。</p>
         <div class="refresh-modes">
           <div class="refresh-box">
-            <strong>① 毎週月曜 00:00 JST 自動更新（標準）</strong>
-            <p>日本発着（羽田・成田・関空・福岡・中部）と世界主要F/J路線をわずか <strong>約25〜40 APIコール</strong>（日次上限の4%未満）で取得し、統計・ランキング・暗号化Vaultを再生成して自動公開します。</p>
+            <strong>① 毎日 06:00 JST フル更新 ＋ `/trips` 便詳細深掘り</strong>
+            <p>日本国内線含む全22路線束（360日先まで）を最新化し、上位候補を <code>/partnerapi/trips</code> で深掘り（金曜17時以降発・直行便・A350-1000/FLYING HONU/THE Room等）してサイト公開＆メール通知します。</p>
           </div>
           <div class="refresh-box">
-            <strong>② リクエストベース手動更新（On-Demand）</strong>
-            <p>「今週末の羽田→ホノルルだけ調べたい」「夏休みのシドニー4席を更新したい」時は、GitHub Actions の <em>Run workflow</em> から出発地・到着地・クラスを指定して数分で反映できます。</p>
+            <strong>② 00:15 JST(JAL開放直後) ＆ 09:15 JST(ANA開放直後) スナイパー速報</strong>
+            <p>325〜365日先の新開放枠・直前16日以内・10月最終週を狙い撃ちスキャン。<strong>4人家族の往復4席</strong>または<strong>友人2人・夫婦向けの希少ファースト2席以上</strong>の新着が出た瞬間にメールで即通知します（手動テスト送信も可）。</p>
           </div>
         </div>
         <div id="refresh-status-detail" class="refresh-detail"></div>

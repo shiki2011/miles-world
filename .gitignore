@@ -5,6 +5,7 @@ raw_data/
 data/report_data.json
 data/live_awards.csv
 data/sync_meta.json
+data/alert_state.json
 dist/
 .env
 __pycache__/

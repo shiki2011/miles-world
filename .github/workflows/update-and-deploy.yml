@@ -1,20 +1,26 @@
-name: Weekly & On-Demand Award Sync + Encrypted Pages Deploy
+name: 3x Daily Award Sync + Release Sniper + Family & Rare First Alerts
 
 on:
-  # 毎週月曜 00:00 JST (日曜 15:00 UTC) に自動実行（無料枠内）
+  # 1日3回の無料自動監視（合計 約100〜150 APIコール/日 ＝ Seats.aero Pro上限1,000の15%未満）
   schedule:
-    - cron: '0 15 * * 0'
+    # ① 毎日 00:15 JST (15:15 UTC): JAL 360日前開放直後スナイパー速報（メール即通知・サイト上書きなし）
+    - cron: '15 15 * * *'
+    # ② 毎日 06:00 JST (21:00 UTC): 全22路線束フル更新 ＋ /trips便詳細 ＋ 暗号化Pages公開 ＋ メール通知
+    - cron: '0 21 * * *'
+    # ③ 毎日 09:15 JST (00:15 UTC): ANA 355日前開放直後スナイパー速報（メール即通知・サイト上書きなし）
+    - cron: '15 0 * * *'
 
-  # リクエストベース手動実行（GitHub Actions画面の "Run workflow" から即座に更新可能）
+  # リクエストベース手動実行（GitHub Actions画面の "Run workflow" から即座に更新・テスト通知可能）
   workflow_dispatch:
     inputs:
       mode:
-        description: '更新モード (weekly=日本発着＋主要路線20束 / custom=指定路線のみ / rebuild_only=再ビルド)'
+        description: '更新モード (daily=全路線フル更新＆公開 / sniper=開放直後スナイパー速報のみ / custom=指定路線 / rebuild_only=再公開)'
         required: true
-        default: 'weekly'
+        default: 'daily'
         type: choice
         options:
-          - weekly
+          - daily
+          - sniper
           - custom
           - rebuild_only
       origins:
@@ -33,10 +39,20 @@ on:
         default: 'economy,business,first'
         type: string
       max_calls:
-        description: 'Seats.aero API 消費コール上限（日次上限1,000に対する安全弁）'
+        description: 'Seats.aero API 検索コール上限（安全弁）'
         required: false
-        default: '60'
+        default: '80'
         type: string
+      max_trip_calls:
+        description: '/partnerapi/trips 便詳細深掘りコール上限（金曜夜発・直行便・機材判定用）'
+        required: false
+        default: '35'
+        type: string
+      force_test_email:
+        description: '4人家族＆希少Fアラートメールを今すぐ強制テスト送信（既出スキップ無視）'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -45,7 +61,7 @@ permissions:
 
 concurrency:
   group: pages-deploy
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
@@ -55,6 +71,35 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
+      - name: Determine execution mode (daily vs release sniper)
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "${{ github.event.schedule }}" = "0 21 * * *" ]; then
+              echo "run_mode=daily" >> "$GITHUB_OUTPUT"
+              echo "deploy_pages=true" >> "$GITHUB_OUTPUT"
+              echo "search_cap=80" >> "$GITHUB_OUTPUT"
+              echo "trip_cap=35" >> "$GITHUB_OUTPUT"
+            else
+              echo "run_mode=sniper" >> "$GITHUB_OUTPUT"
+              echo "deploy_pages=false" >> "$GITHUB_OUTPUT"
+              echo "search_cap=35" >> "$GITHUB_OUTPUT"
+              echo "trip_cap=20" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            M="${{ inputs.mode || 'daily' }}"
+            echo "run_mode=$M" >> "$GITHUB_OUTPUT"
+            if [ "$M" = "sniper" ]; then
+              echo "deploy_pages=false" >> "$GITHUB_OUTPUT"
+              echo "search_cap=35" >> "$GITHUB_OUTPUT"
+              echo "trip_cap=20" >> "$GITHUB_OUTPUT"
+            else
+              echo "deploy_pages=true" >> "$GITHUB_OUTPUT"
+              echo "search_cap=${{ inputs.max_calls || '80' }}" >> "$GITHUB_OUTPUT"
+              echo "trip_cap=${{ inputs.max_trip_calls || '35' }}" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -67,8 +112,16 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
+      - name: Restore alert deduplication state
+        uses: actions/cache/restore@v4
+        with:
+          path: data/alert_state.json
+          key: family-alert-state-${{ github.run_id }}
+          restore-keys: |
+            family-alert-state-
+
       - name: Fetch latest award availability from Seats.aero Pro API
-        if: ${{ inputs.mode != 'rebuild_only' }}
+        if: ${{ steps.mode.outputs.run_mode != 'rebuild_only' }}
         env:
           SEATS_AERO_API_KEY: ${{ secrets.SEATS_AERO_API_KEY }}
         run: |
@@ -76,8 +129,8 @@ jobs:
             echo "WARNING: SEATS_AERO_API_KEY secret is not configured. Checking for fallback snapshot..."
             exit 0
           fi
-          MODE="${{ inputs.mode || 'weekly' }}"
-          MAX_CALLS="${{ inputs.max_calls || '60' }}"
+          MODE="${{ steps.mode.outputs.run_mode }}"
+          MAX_CALLS="${{ steps.mode.outputs.search_cap }}"
           if [ "$MODE" = "custom" ]; then
             python3 scripts/sync_seats_aero.py \
               --mode custom \
@@ -87,20 +140,31 @@ jobs:
               --max-calls "$MAX_CALLS" \
               --out data/live_awards.csv \
               --meta data/sync_meta.json
+          elif [ "$MODE" = "sniper" ]; then
+            python3 scripts/sync_seats_aero.py \
+              --mode sniper \
+              --max-calls "$MAX_CALLS" \
+              --out data/live_awards.csv \
+              --meta data/sync_meta.json
           else
             python3 scripts/sync_seats_aero.py \
-              --mode weekly \
+              --mode daily \
+              --days-ahead 360 \
               --max-calls "$MAX_CALLS" \
               --out data/live_awards.csv \
               --meta data/sync_meta.json
           fi
 
-      - name: Run full mileage analysis & 3-currency point optimizer
+      - name: Run full mileage analysis + /trips flight detail enrichment
+        env:
+          SEATS_AERO_API_KEY: ${{ secrets.SEATS_AERO_API_KEY }}
         run: |
           if [ -f data/live_awards.csv ]; then
             python3 scripts/analyze_awards.py \
               --award-csv data/live_awards.csv \
               --sync-meta data/sync_meta.json \
+              --enrich-trips \
+              --max-trip-calls "${{ steps.mode.outputs.trip_cap }}" \
               --out data/report_data.json
           elif [ -f data/baseline_vault.enc.json ]; then
             echo "No live API fetch; using pre-encrypted baseline vault."
@@ -110,6 +174,7 @@ jobs:
           fi
 
       - name: Encrypt report payload (AES-256-GCM) & assemble dist/
+        if: ${{ steps.mode.outputs.deploy_pages == 'true' }}
         env:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -129,10 +194,50 @@ jobs:
           fi
 
       - name: Upload GitHub Pages artifact
+        if: ${{ steps.mode.outputs.deploy_pages == 'true' }}
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
       - name: Deploy to GitHub Pages
         id: deployment
+        if: ${{ steps.mode.outputs.deploy_pages == 'true' }}
         uses: actions/deploy-pages@v4
+
+      - name: Send family calendar & Rare First 2+ seats alert email
+        env:
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          FORCE_TEST: ${{ inputs.force_test_email || false }}
+        run: |
+          SITE_URL="${{ steps.deployment.outputs.page_url }}"
+          if [ -z "$SITE_URL" ]; then
+            SITE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          fi
+          if [ "$FORCE_TEST" = "true" ]; then
+            python3 scripts/family_alerts.py \
+              --report data/report_data.json \
+              --vault data/baseline_vault.enc.json \
+              --state data/alert_state.json \
+              --site-url "$SITE_URL" \
+              --run-mode "${{ steps.mode.outputs.run_mode }}" \
+              --force-send
+          else
+            python3 scripts/family_alerts.py \
+              --report data/report_data.json \
+              --vault data/baseline_vault.enc.json \
+              --state data/alert_state.json \
+              --site-url "$SITE_URL" \
+              --run-mode "${{ steps.mode.outputs.run_mode }}"
+          fi
+
+      - name: Save alert deduplication state
+        if: always() && hashFiles('data/alert_state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/alert_state.json
+          key: family-alert-state-${{ github.run_id }}

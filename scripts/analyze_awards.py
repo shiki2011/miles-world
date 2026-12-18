@@ -21,6 +21,7 @@ import csv
 import datetime as dt
 import json
 import math
+import os
 import statistics
 import sys
 from pathlib import Path
@@ -43,6 +44,11 @@ from editorial_catalog import (
     PHOTOS,
     POINT_BUDGET_TIERS,
     PROGRAM_CONVENIENCE_RANKING,
+)
+from family_alerts import (
+    enrich_with_seats_aero_trips,
+    extract_family_calendar_deals,
+    extract_rare_first_duo,
 )
 
 JAPAN_AIRPORTS = {
@@ -130,7 +136,14 @@ def format_record(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def analyze(award_csv: Path, upgrade_csv: Path | None, files_csv: Path | None, sync_meta: dict[str, Any] | None) -> dict[str, Any]:
+def analyze(
+    award_csv: Path,
+    upgrade_csv: Path | None,
+    files_csv: Path | None,
+    sync_meta: dict[str, Any] | None,
+    enrich_trips: bool = False,
+    max_trip_calls: int = 35,
+) -> dict[str, Any]:
     total_rows = 0
     status_counts = collections.Counter()
     cabin_counts = collections.Counter()
@@ -162,6 +175,8 @@ def analyze(award_csv: Path, upgrade_csv: Path | None, files_csv: Path | None, s
     best_by_key: dict[tuple[str, str, str, str, str, str], tuple[float, float, dict[str, Any]]] = {}
     jp_group_4: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = collections.defaultdict(list)
     jp_group_2: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = collections.defaultdict(list)
+    positive_jp_4_rows: list[dict[str, Any]] = []
+    positive_first_2_rows: list[dict[str, Any]] = []
     first_2plus_routes: dict[tuple[str, str, str, str], list[dict[str, Any]]] = collections.defaultdict(list)
     first_3plus_count = 0
     first_4plus_count = 0
@@ -270,7 +285,15 @@ def analyze(award_csv: Path, upgrade_csv: Path | None, files_csv: Path | None, s
                 "cabin": cab, "miles": miles, "seats": seats, "status": st,
                 "taxes": taxes, "currency": curr, "flight": row.get("flight") or "",
                 "aircraft": row.get("aircraft") or "", "hours": hours,
+                "departs_raw": row.get("Departs_raw") or "",
+                "arrives_raw": row.get("Arrives_raw") or "",
+                "availability_id": row.get("availability_id") or "",
+                "direct_avail": row.get("direct_avail") or "",
             }
+            if st == "positive" and seats >= 4 and (orig in JAPAN_AIRPORTS or dest in JAPAN_AIRPORTS):
+                positive_jp_4_rows.append(slim)
+            if st == "positive" and cab == "First" and seats >= 2:
+                positive_first_2_rows.append(slim)
 
             # Route-date non-additive map
             route_date_map[(prod, d, orig, dest, cab)].append((prog, miles, seats, st, slim))
@@ -811,6 +834,16 @@ def analyze(award_csv: Path, upgrade_csv: Path | None, files_csv: Path | None, s
     )
     explorer_pool.extend(sorted_best[:1600])
 
+    family_calendar = extract_family_calendar_deals(positive_jp_4_rows, min_seats=4)
+    rare_first_duo = extract_rare_first_duo(positive_first_2_rows, min_seats=2, limit=24)
+    trip_enrich_meta: dict[str, Any] = {"calls_made": 0, "enriched_items": 0}
+    if enrich_trips:
+        api_key = os.environ.get("SEATS_AERO_API_KEY", "").strip()
+        if api_key:
+            trip_enrich_meta = enrich_with_seats_aero_trips(
+                family_calendar, rare_first_duo, api_key, max_calls=max_trip_calls
+            )
+
     # Build final report JSON
     report = {
         "meta": {
@@ -821,6 +854,7 @@ def analyze(award_csv: Path, upgrade_csv: Path | None, files_csv: Path | None, s
                 if sync_meta else "2026-12-10 ベースラインCSVスナップショット（12ファイル全件解析）"
             ),
             "sync_meta": sync_meta,
+            "trip_enrich_meta": trip_enrich_meta,
             "date_range": {"min": date_min, "max": date_max},
             "total_award_rows": total_rows,
             "unique_route_date_combos": len(route_date_map),
@@ -842,6 +876,8 @@ def analyze(award_csv: Path, upgrade_csv: Path | None, files_csv: Path | None, s
         "spotlights": {
             "japan_family4": japan_family4_picks,
             "japan_duo2": japan_duo2_picks,
+            "family_calendar": family_calendar,
+            "rare_first_duo": rare_first_duo,
             "vpoint_2026_alerts": [
                 {"title": "JQみずほルート（70%）新規申込終了", "date": "2026年1月21日", "impact": "必須カード「みずほマイレージクラブカード/ANA」が新規受付終了。既存保有者は継続可だが、新規は「三井住友ANAカード直接交換（60%）」または九州・函館「nimocaルート（70%）」が新定番。"},
                 {"title": "Vポイント → BA Avios / Flying Blue 直接移行終了", "date": "2026年3月31日", "impact": "海外マイルへの直接移行が終了。JAL系を狙う場合は「Vポイント→WAON POINT(1:1)→JALマイル(50%)」または「JRキューポ経由(50%)」を活用。"},
@@ -917,6 +953,8 @@ def main() -> int:
     parser.add_argument("--upgrade-csv", default="", help="Optional path to upgrade rows CSV")
     parser.add_argument("--files-csv", default="", help="Optional path to 00_files.csv")
     parser.add_argument("--sync-meta", default="", help="Optional path to sync_meta.json from seats.aero")
+    parser.add_argument("--enrich-trips", action="store_true", help="Call /partnerapi/trips on top family & Rare First hits")
+    parser.add_argument("--max-trip-calls", type=int, default=35, help="Max /trips API calls per run")
     parser.add_argument("--out", default="data/report_data.json", help="Output JSON path")
     args = parser.parse_args()
 
@@ -931,7 +969,14 @@ def main() -> int:
     if args.sync_meta and Path(args.sync_meta).exists():
         sync_meta = json.loads(Path(args.sync_meta).read_text(encoding="utf-8"))
 
-    report = analyze(award_path, upgrade_path, files_path, sync_meta)
+    report = analyze(
+        award_path,
+        upgrade_path,
+        files_path,
+        sync_meta,
+        enrich_trips=args.enrich_trips,
+        max_trip_calls=args.max_trip_calls,
+    )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

@@ -12,6 +12,7 @@
     partySize: 4,          // 4 = Family of 4, 2 = Friends/Duo, 1 = Solo
     currencyFocus: 'all',  // 'all' | 'vpoint' | 'amex' | 'marriott'
     spotlightTab: 'family4',
+    famCalTab: 'late_oct',
     destCategory: 'all',
     cabinFilter: 'all',
     sweetspotTab: 'price_gaps_2x',
@@ -223,6 +224,7 @@
       state.currencyFocus = btn.dataset.currency;
       $('currency-switcher').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
       renderSpotlights();
+      renderFamilyCalendar();
       renderBudgetStage();
       renderDreamPlans();
     });
@@ -234,6 +236,14 @@
       state.spotlightTab = btn.dataset.tab;
       syncTabActive('spotlight-tabs', 'tab', state.spotlightTab);
       renderSpotlights();
+    });
+
+    $('famcal-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-fcal]');
+      if (!btn) return;
+      state.famCalTab = btn.dataset.fcal;
+      syncTabActive('famcal-tabs', 'fcal', state.famCalTab);
+      renderFamilyCalendar();
     });
 
     $('dest-tabs').addEventListener('click', (e) => {
@@ -317,6 +327,7 @@
     renderHeroAndMeta();
     renderVpointAlerts();
     renderSpotlights();
+    renderFamilyCalendar();
     renderProgramsAndMatrix();
     renderDestinations();
     renderShortHaul();
@@ -360,9 +371,10 @@
       link.hidden = false;
     }
     const sm = meta.sync_meta;
+    const te = meta.trip_enrich_meta;
     $('refresh-status-detail').innerHTML = sm
-      ? `モード: Seats.aero Live API (${esc(sm.mode)})<br>最終同期(UTC): ${esc(sm.synced_at_utc)}<br>消費コール数: ${sm.calls_made}回（残クォータ: ${esc(sm.rate_limit_remaining || '—')} / 1,000）`
-      : `現在表示中: ${esc(meta.snapshot_label)}<br>生成日時(UTC): ${esc(meta.generated_at_utc)}<br>GitHub Secrets に <code>SEATS_AERO_API_KEY</code> と <code>SITE_PASSWORD</code> を登録すると毎週自動更新＆リクエスト更新が稼働します。`;
+      ? `モード: Seats.aero Live API (${esc(sm.mode)})<br>最終同期(UTC): ${esc(sm.synced_at_utc)}<br>消費コール数: ${sm.calls_made}回${te && te.calls_made ? ` ＋ /trips便詳細 ${te.calls_made}回（${te.enriched_items}件深掘り）` : ''}（残クォータ: ${esc(sm.rate_limit_remaining || '—')} / 1,000）`
+      : `現在表示中: ${esc(meta.snapshot_label)}<br>生成日時(UTC): ${esc(meta.generated_at_utc)}<br>GitHub Secrets に <code>SEATS_AERO_API_KEY</code>・<code>SITE_PASSWORD</code>（および通知用の <code>ALERT_EMAIL_TO</code> / <code>SMTP_USER</code> / <code>SMTP_PASS</code>）を登録すると1日3回自動監視＆メール通知が稼働します。`;
 
     $('footer-meta').innerHTML = `
       <div>DATA RANGE: ${esc(meta.date_range.min)} — ${esc(meta.date_range.max)}</div>
@@ -432,6 +444,158 @@
           <div class="spot-foot">
             <span>現金参考(${pax}名片道): <strong>${fmtYen(totalCash)}</strong></span>
             ${r.booking_url ? `<a href="${esc(r.booking_url)}" target="_blank" rel="noopener">公式予約へ ↗</a>` : ''}
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function formatFlightBrief(flight, aircraft, dep, arr, stops) {
+    const bits = [];
+    if (stops === 0) bits.push('直行便');
+    else if (stops > 0) bits.push(`乗継${stops}回`);
+    if (dep) bits.push(`${dep}発${arr ? `→${arr}着` : ''}`);
+    if (flight) bits.push(flight);
+    if (aircraft) bits.push(aircraft);
+    return bits.join(' · ');
+  }
+
+  function renderFamilyCalendar() {
+    const fc = state.data.spotlights.family_calendar || { counts: {}, fri_sun: [], late_oct: [], long_holidays: [] };
+    const rfData = state.data.spotlights.rare_first_duo || { total_routes: 0, japan_routes: 0, items: [] };
+    const counts = fc.counts || {};
+    const tab = state.famCalTab;
+    const cf = state.currencyFocus;
+
+    // Update tab labels with live matched counts
+    const labels = {
+      late_oct: `10月最終週付近 (10/20〜11/4) [${fmt(counts.late_oct_total || 0)}件]`,
+      fri_sun: `金曜往路 → 日曜復路 (2泊3日) [${fmt(counts.fri_sun_total || 0)}件]`,
+      long_holidays: `日本の長期休暇・3連休 [${fmt(counts.long_holidays_total || 0)}件]`,
+      rare_first_duo: `🥂 希少ファースト 2席以上速報 [${fmt(rfData.total_routes || 0)}路線]`,
+    };
+    $('famcal-tabs').querySelectorAll('button[data-fcal]').forEach((b) => {
+      if (labels[b.dataset.fcal]) b.textContent = labels[b.dataset.fcal];
+    });
+
+    if (tab === 'rare_first_duo') {
+      const rfItems = rfData.items || [];
+      $('famcal-summary').innerHTML = `友人2人・夫婦で乗れる<strong>希少ファーストクラス2席以上</strong>：全 <strong>${fmt(rfData.total_routes || 0)}路線</strong>（うち日本発着 <strong>${fmt(rfData.japan_routes || 0)}路線</strong>）から上位 ${rfItems.length}件を表示。JAL/ANA開放直後のスナイパー監視で新着が出次第メール即通知します。`;
+      if (!rfItems.length) {
+        $('famcal-cards').innerHTML = `<div class="famcal-empty">現在のスナップショットでは2席以上のファーストクラスが見つかりませんでした。1日3回の自動監視で新着が出次第ここに表示され、メールでも速報通知されます。</div>`;
+        return;
+      }
+      $('famcal-cards').innerHTML = rfItems.map((rf) => {
+        const metaTxt = formatFlightBrief(rf.flight, rf.aircraft, rf.dep_time, rf.arr_time, rf.stops);
+        return `
+          <article class="spot-card famcal-card rare-first-card">
+            <div class="spot-top">
+              <div class="spot-route">
+                ${esc(rf.origin_ja)} → ${esc(rf.dest_ja)}
+                <small>${esc(rf.origin)}-${esc(rf.dest)} · ${esc(rf.product)}（${esc(rf.program)}）</small>
+              </div>
+              <span class="chip chip-cabin-first">First 2+席</span>
+            </div>
+            <div class="famcal-date-strip rare-first-strip">
+              <strong>${esc(rf.date_ja)}</strong>
+              <span>計 ${rf.days_avail}日確認</span>
+            </div>
+            <div class="spot-badges">
+              <span class="chip chip-gold">${esc(rf.flagship_badge || '希少ファースト')}</span>
+              <span class="chip chip-ok">${rf.seats}席（最大${rf.max_seats}席）</span>
+              ${rf.is_japan ? '<span class="chip chip-amex">日本発着</span>' : ''}
+              ${rf.cpp_jpy ? `<span class="chip chip-avios">約${rf.cpp_jpy}円/mi</span>` : ''}
+            </div>
+            ${metaTxt ? `<div class="famcal-flight-meta">✈ ${esc(metaTxt)}</div>` : ''}
+            <div class="spot-metrics">
+              <div><span>2名片道 合計マイル</span><strong>${fmt(rf.miles_2p)}</strong></div>
+              <div><span>1名あたりマイル</span><strong>${fmt(rf.miles_1p)}</strong></div>
+              <div><span>2名 諸税目安</span><strong>${rf.program === 'KrisFlyer' ? '燃油0円' : (rf.tax_jpy_2p !== null ? fmtYen(rf.tax_jpy_2p) : '—')}</strong></div>
+            </div>
+            <div class="spot-points">
+              <div class="pt-pill ${cf === 'amex' ? 'highlight' : ''}">
+                <span style="color:var(--amex-fg)">アメックス(2名)</span>
+                <strong>${fmtPts(rf.amex_2p)}</strong>
+              </div>
+              <div class="pt-pill ${cf === 'marriott' ? 'highlight' : ''}">
+                <span style="color:var(--marriott-fg)">Marriott(2名)</span>
+                <strong>${fmtPts(rf.mb_2p)}</strong>
+              </div>
+              <div class="pt-pill ${cf === 'vpoint' ? 'highlight' : ''}">
+                <span style="color:var(--vpoint-fg)">Vポイント(2名)</span>
+                <strong>${fmtPts(rf.vpt_2p)}</strong>
+              </div>
+            </div>
+            <div class="spot-foot">
+              <span>現金参考(2名片道): <strong>${rf.est_cash_1p ? fmtYen(rf.est_cash_1p * 2) : '—'}</strong></span>
+              ${rf.booking_url ? `<a href="${esc(rf.booking_url)}" target="_blank" rel="noopener">公式予約へ ↗</a>` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+      return;
+    }
+
+    const items = fc[tab] || [];
+    const hb = counts.holiday_breakdown || {};
+    const hbText = Object.entries(hb).map(([k, v]) => `${k}: ${v}件`).join(' ／ ');
+    $('famcal-summary').innerHTML = tab === 'long_holidays' && hbText
+      ? `長期休暇（春3/20-4/5・GW・夏7/25-8/31・お盆・SW・年末年始12/20-1/5・3連休）の内訳：<strong>${esc(hbText)}</strong>`
+      : (tab === 'late_oct'
+        ? `10月20日〜11月4日発着の往復4席以上おすすめプランから上位 <strong>${items.length}件</strong> を厳選表示（1日3回自動監視）`
+        : `金曜発→日曜戻（2泊3日）の往復4席以上プラン上位 <strong>${items.length}件</strong>（<code>/trips</code>連携により金曜17時以降発・直行便を自動優遇）`);
+
+    if (!items.length) {
+      $('famcal-cards').innerHTML = `<div class="famcal-empty">現在のスナップショットではこの日程条件に一致する4席往復おすすめ枠が見つかりませんでした。1日3回の Seats.aero API 自動監視で新着が出次第ここに表示され、メールでも通知されます。</div>`;
+      return;
+    }
+
+    $('famcal-cards').innerHTML = items.map((d) => {
+      const outMeta = formatFlightBrief(d.out_flight, d.out_aircraft, d.out_dep_time, d.out_arr_time, d.out_stops);
+      const retMeta = formatFlightBrief(d.ret_flight, d.ret_aircraft, d.ret_dep_time, d.ret_arr_time, d.ret_stops);
+      return `
+        <article class="spot-card famcal-card">
+          <div class="spot-top">
+            <div class="spot-route">
+              ${esc(d.metro_ja)} ⇄ ${esc(d.dest_ja)}
+              <small>${esc(d.out_origin)}→${esc(d.dest)}→${esc(d.ret_dest)} · ${esc(d.product)}（${esc(d.program)}）</small>
+            </div>
+            ${cabinChip(d.cabin)}
+          </div>
+          <div class="famcal-date-strip">
+            <strong>${esc(d.out_date_ja)} → ${esc(d.ret_date_ja)}</strong>
+            <span>${d.nights}泊</span>
+          </div>
+          <div class="spot-badges">
+            <span class="chip chip-amex">${esc(d.window_tag)}</span>
+            <span class="chip chip-ok">往路 ${d.out_seats}席 / 復路 ${d.ret_seats}席</span>
+            ${d.after_work_fri ? '<span class="chip chip-night">🌙 金曜夜発・直行便</span>' : ''}
+            ${d.flagship_badge ? `<span class="chip chip-gold">${esc(d.flagship_badge)}</span>` : ''}
+            ${d.cpp_jpy ? `<span class="chip chip-avios">約${d.cpp_jpy}円/mi</span>` : ''}
+          </div>
+          ${(outMeta || retMeta) ? `<div class="famcal-flight-meta">✈ 往路: ${esc(outMeta || '—')}${retMeta ? ` ／ 復路: ${esc(retMeta)}` : ''}</div>` : ''}
+          <div class="spot-metrics">
+            <div><span>4人往復 合計マイル</span><strong>${fmt(d.rt_miles_4p)}</strong></div>
+            <div><span>1人往復マイル</span><strong>${fmt(d.rt_miles_1p)}</strong></div>
+            <div><span>4人諸税目安</span><strong>${d.program.includes('KrisFlyer') ? '燃油0円' : (d.rt_tax_jpy_4p ? fmtYen(d.rt_tax_jpy_4p) : '—')}</strong></div>
+          </div>
+          <div class="spot-points">
+            <div class="pt-pill ${cf === 'amex' ? 'highlight' : ''}">
+              <span style="color:var(--amex-fg)">アメックス(4人往復)</span>
+              <strong>${fmtPts(d.amex_4p)}</strong>
+            </div>
+            <div class="pt-pill ${cf === 'marriott' ? 'highlight' : ''}">
+              <span style="color:var(--marriott-fg)">Marriott(4人往復)</span>
+              <strong>${fmtPts(d.mb_4p)}</strong>
+            </div>
+            <div class="pt-pill ${cf === 'vpoint' ? 'highlight' : ''}">
+              <span style="color:var(--vpoint-fg)">Vポイント(4人往復)</span>
+              <strong>${fmtPts(d.vpt_4p)}</strong>
+            </div>
+          </div>
+          <div class="spot-foot">
+            <span>現金参考(4人往復): <strong>${d.est_cash_rt_1p ? fmtYen(d.est_cash_rt_1p * 4) : '—'}</strong></span>
+            ${d.booking_url ? `<a href="${esc(d.booking_url)}" target="_blank" rel="noopener">公式予約へ ↗</a>` : ''}
           </div>
         </article>
       `;

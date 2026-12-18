@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Seats.aero Pro Partner API Weekly & On-Demand Sync Client.
+Seats.aero Pro Partner API Daily & On-Demand Sync Client.
 Uses `Partner-Authorization: pro_...` header (Pro membership includes 1,000 calls/day).
 
 Usage:
-  SEATS_AERO_API_KEY=pro_xxx python3 scripts/sync_seats_aero.py --mode weekly --out data/live_awards.csv
+  SEATS_AERO_API_KEY=pro_xxx python3 scripts/sync_seats_aero.py --mode daily --out data/live_awards.csv
   SEATS_AERO_API_KEY=pro_xxx python3 scripts/sync_seats_aero.py --mode custom --origins HND,NRT --destinations HNL,SIN --out data/live_awards.csv
 """
 
@@ -25,11 +25,15 @@ from typing import Any
 from point_optimizer import normalize_program, calc_all_currencies
 
 API_BASE = "https://seats.aero/partnerapi/search"
+API_TRIPS_BASE = "https://seats.aero/partnerapi/trips"
 
-# Curated route bundles for weekly Japan-centric + global flagship First/Business refresh.
+# Curated route bundles for daily Japan-centric + global flagship First/Business refresh.
 # Each bundle uses comma-delimited airports so one API call covers an entire corridor.
-# Total calls per weekly run: ~24–36 calls (< 4% of the 1,000 calls/day Pro API quota).
-WEEKLY_ROUTE_BUNDLES: list[dict[str, Any]] = [
+# Total calls per daily run: ~22–44 calls (< 5% of the 1,000 calls/day Pro API quota).
+DAILY_ROUTE_BUNDLES: list[dict[str, Any]] = [
+    # 0. Japan Domestic (Weekend Fri->Sun family sweet spots: Okinawa / Hokkaido / Kyushu via UA/AA/AS)
+    {"name": "JP_Domestic_Out", "origins": "HND,ITM,KIX,NGO,FUK", "destinations": "CTS,OKA,ISG,MMY,KOJ", "cabins": "economy,business,first"},
+    {"name": "JP_Domestic_Back", "origins": "CTS,OKA,ISG,MMY,KOJ", "destinations": "HND,ITM,KIX,NGO,FUK", "cabins": "economy,business,first"},
     # 1. Japan <-> Near Asia (Seoul, Taipei, Hong Kong, Shanghai, Guam)
     {"name": "JP_to_NearAsia", "origins": "HND,NRT,KIX,FUK,NGO", "destinations": "ICN,GMP,TPE,HKG,PVG,GUM", "cabins": "economy,business,first"},
     {"name": "NearAsia_to_JP", "origins": "ICN,GMP,TPE,HKG,PVG,GUM", "destinations": "HND,NRT,KIX,FUK,NGO", "cabins": "economy,business,first"},
@@ -39,15 +43,15 @@ WEEKLY_ROUTE_BUNDLES: list[dict[str, Any]] = [
     # 3. Japan <-> Hawaii
     {"name": "JP_to_Hawaii", "origins": "HND,NRT,KIX,FUK", "destinations": "HNL,KOA", "cabins": "economy,business,first"},
     {"name": "Hawaii_to_JP", "origins": "HNL,KOA", "destinations": "HND,NRT,KIX,FUK", "cabins": "economy,business,first"},
-    # 4. Japan <-> Oceania (Sydney, Melbourne, Auckland)
-    {"name": "JP_to_Oceania", "origins": "HND,NRT,KIX", "destinations": "SYD,MEL,BNE,AKL", "cabins": "business,first"},
-    {"name": "Oceania_to_JP", "origins": "SYD,MEL,BNE,AKL", "destinations": "HND,NRT,KIX", "cabins": "business,first"},
+    # 4. Japan <-> Oceania (Sydney, Melbourne, Brisbane, Auckland)
+    {"name": "JP_to_Oceania", "origins": "HND,NRT,KIX", "destinations": "SYD,MEL,BNE,AKL", "cabins": "economy,business,first"},
+    {"name": "Oceania_to_JP", "origins": "SYD,MEL,BNE,AKL", "destinations": "HND,NRT,KIX", "cabins": "economy,business,first"},
     # 5. Japan <-> North America (LAX, SFO, JFK, ORD, DFW, SEA)
     {"name": "JP_to_US", "origins": "HND,NRT,KIX", "destinations": "LAX,SFO,JFK,ORD,DFW,SEA", "cabins": "economy,business,first"},
     {"name": "US_to_JP", "origins": "LAX,SFO,JFK,ORD,DFW,SEA", "destinations": "HND,NRT,KIX", "cabins": "economy,business,first"},
     # 6. Japan <-> Europe (LHR, CDG, FRA, MUC, ZRH, HEL, FCO)
-    {"name": "JP_to_Europe", "origins": "HND,NRT,KIX", "destinations": "LHR,CDG,FRA,MUC,ZRH,HEL,FCO", "cabins": "business,first"},
-    {"name": "Europe_to_JP", "origins": "LHR,CDG,FRA,MUC,ZRH,HEL,FCO", "destinations": "HND,NRT,KIX", "cabins": "business,first"},
+    {"name": "JP_to_Europe", "origins": "HND,NRT,KIX", "destinations": "LHR,CDG,FRA,MUC,ZRH,HEL,FCO", "cabins": "economy,business,first"},
+    {"name": "Europe_to_JP", "origins": "LHR,CDG,FRA,MUC,ZRH,HEL,FCO", "destinations": "HND,NRT,KIX", "cabins": "economy,business,first"},
     # 7. Japan <-> Middle East (DOH, AUH, DXB)
     {"name": "JP_to_MiddleEast", "origins": "HND,NRT,KIX", "destinations": "DOH,AUH,DXB", "cabins": "business,first"},
     {"name": "MiddleEast_to_JP", "origins": "DOH,AUH,DXB", "destinations": "HND,NRT,KIX", "cabins": "business,first"},
@@ -59,6 +63,7 @@ WEEKLY_ROUTE_BUNDLES: list[dict[str, Any]] = [
     {"name": "EU_to_AUH", "origins": "LHR,CDG,JFK,FRA", "destinations": "AUH", "cabins": "business,first"},
     {"name": "FifthFreedom_Global", "origins": "FRA,JFK,HKG", "destinations": "JFK,FRA,LAX,LHR,BKK", "cabins": "business,first"},
 ]
+WEEKLY_ROUTE_BUNDLES = DAILY_ROUTE_BUNDLES
 
 CSV_COLUMNS = [
     "date", "origin", "dest", "age_hours", "miles", "seats", "taxes", "currency",
@@ -66,7 +71,207 @@ CSV_COLUMNS = [
     "cabin", "source", "seating", "flight", "aircraft", "award_type", "hours",
     "Departs_raw", "Arrives_raw", "days", "future", "weekday", "month", "lead",
     "mr_direct", "mb_points", "mr_indirect_marriott", "mr_indirect_avios", "mb_path", "mr_best",
+    "availability_id", "direct_avail",
 ]
+
+
+def _next_holiday_window(today: dt.date) -> tuple[str, str, str]:
+    """Return the next upcoming major Japanese family break window (name, start, end)."""
+    candidates: list[tuple[str, dt.date, dt.date]] = []
+    for y in (today.year, today.year + 1):
+        candidates.extend([
+            ("SpringBreak", dt.date(y, 3, 20), dt.date(y, 4, 5)),
+            ("GW", dt.date(y, 4, 27), dt.date(y, 5, 6)),
+            ("SummerBreak", dt.date(y, 7, 25), dt.date(y, 8, 31)),
+            ("LateOct", dt.date(y, 10, 18), dt.date(y, 11, 6)),
+            ("NewYear", dt.date(y, 12, 20), dt.date(y + 1, 1, 5)),
+        ])
+    future = [c for c in candidates if c[2] >= today + dt.timedelta(days=7)]
+    future.sort(key=lambda c: c[1])
+    name, s, e = future[0]
+    return name, max(today, s).isoformat(), e.isoformat()
+
+
+def build_sniper_bundles(today: dt.date) -> list[dict[str, Any]]:
+    """
+    Build targeted low-call (~24-35 calls) sniper bundles for JAL 360d / ANA 355d
+    release-window hunting (00:15 JST & 09:15 JST), last-minute 16d drops, Late Oct,
+    and the next upcoming Japanese family break (3/20-4/5, GW, 7/25-8/31, 12/20-1/5).
+    """
+    far_start = (today + dt.timedelta(days=325)).isoformat()
+    far_end = (today + dt.timedelta(days=365)).isoformat()
+    lm_start = today.isoformat()
+    lm_end = (today + dt.timedelta(days=16)).isoformat()
+
+    oct_year = today.year if (today.month, today.day) <= (11, 2) else today.year + 1
+    oct_start = max(today, dt.date(oct_year, 10, 18)).isoformat()
+    oct_end = dt.date(oct_year, 11, 6).isoformat()
+    next_name, next_start, next_end = _next_holiday_window(today)
+
+    sniper_corridors = [
+        ("JP_Asia_Out", "HND,NRT,KIX,FUK,NGO", "SIN,BKK,HKG,TPE,ICN,GUM,DPS", "economy,business,first"),
+        ("JP_Asia_Back", "SIN,BKK,HKG,TPE,ICN,GUM,DPS", "HND,NRT,KIX,FUK,NGO", "economy,business,first"),
+        ("JP_Resort_Out", "HND,NRT,KIX", "HNL,KOA,SYD,MEL,AKL,OKA,CTS", "economy,business,first"),
+        ("JP_Resort_Back", "HNL,KOA,SYD,MEL,AKL,OKA,CTS", "HND,NRT,KIX", "economy,business,first"),
+        ("JP_Long_Out", "HND,NRT,KIX", "JFK,LAX,SFO,ORD,DFW,LHR,CDG,FRA,MUC,ZRH,DOH,AUH,DXB", "business,first"),
+        ("JP_Long_Back", "JFK,LAX,SFO,ORD,DFW,LHR,CDG,FRA,MUC,ZRH,DOH,AUH,DXB", "HND,NRT,KIX", "business,first"),
+        ("Global_RareFirst", "SIN,AUH,FRA,MUC,HKG,DXB", "SYD,AKL,LHR,CDG,JFK,LAX,HND,NRT,SIN", "first"),
+    ]
+
+    bundles: list[dict[str, Any]] = []
+    # 1. Newly opened 325-365d window (JAL 360d / ANA 355d / Atmos 330d)
+    for tag, orig, dest, cab in sniper_corridors:
+        bundles.append({
+            "name": f"Sniper360d_{tag}",
+            "origins": orig, "destinations": dest, "cabins": cab,
+            "start_date": far_start, "end_date": far_end, "max_pages": 1,
+        })
+    # 2. Next upcoming family holiday window (Spring 3/20-4/5, GW, Summer 7/25-8/31, LateOct, NewYear 12/20-1/5)
+    for tag, orig, dest, cab in sniper_corridors[:6]:
+        bundles.append({
+            "name": f"Sniper{next_name}_{tag}",
+            "origins": orig, "destinations": dest, "cabins": cab,
+            "start_date": next_start, "end_date": next_end, "max_pages": 1,
+        })
+    # 3. Dedicated Late October watch (if next holiday wasn't already LateOct)
+    if next_name != "LateOct":
+        for tag, orig, dest, cab in sniper_corridors[:4]:
+            bundles.append({
+                "name": f"SniperLateOct_{tag}",
+                "origins": orig, "destinations": dest, "cabins": cab,
+                "start_date": oct_start, "end_date": oct_end, "max_pages": 1,
+            })
+    # 4. Last-minute 0-16d release radar (LH First, ANA THE Suite, JAL First, weekend Fri-Sun)
+    for tag, orig, dest, cab in sniper_corridors:
+        bundles.append({
+            "name": f"Sniper16d_{tag}",
+            "origins": orig, "destinations": dest, "cabins": cab,
+            "start_date": lm_start, "end_date": lm_end, "max_pages": 1,
+        })
+    return bundles
+
+
+def fetch_trip_details(
+    api_key: str,
+    availability_id: str,
+    cabin: str,
+    min_seats: int = 1,
+    prefer_evening: bool = False,
+) -> tuple[dict[str, Any] | None, dict[str, str]]:
+    """
+    Call `GET /partnerapi/trips/{id}` to extract exact flight numbers, aircraft,
+    departure/arrival times, nonstop status, duration, and direct booking link.
+    """
+    if not api_key or not availability_id:
+        return None, {}
+    url = f"{API_TRIPS_BASE}/{urllib.parse.quote(availability_id, safe='')}?include_filtered=false"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Partner-Authorization": api_key,
+            "Accept": "application/json",
+            "User-Agent": "MilesWorldDailyAnalyzer/2.0",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            raise RuntimeError("Seats.aero rate limit exceeded (HTTP 429) on /trips") from e
+        return None, {}
+    except Exception:
+        return None, {}
+
+    trips = body.get("data") or []
+    booking_links = body.get("booking_links") or []
+    primary_link = ""
+    for bl in booking_links:
+        if isinstance(bl, dict) and bl.get("link"):
+            if bl.get("primary") or not primary_link:
+                primary_link = bl["link"]
+
+    cab_norm = cabin.strip().lower()
+    cab_aliases = {
+        "first": {"first", "f"},
+        "business": {"business", "j"},
+        "premium economy": {"premium", "premium economy", "w"},
+        "economy": {"economy", "y"},
+    }.get(cab_norm, {cab_norm})
+
+    candidates: list[dict[str, Any]] = []
+    for t in trips:
+        tcab = str(t.get("Cabin") or "").strip().lower()
+        if tcab and tcab not in cab_aliases:
+            continue
+        rem = int(t.get("RemainingSeats") or 0)
+        if min_seats > 1 and rem > 0 and rem < min_seats:
+            continue
+        candidates.append(t)
+
+    if not candidates:
+        candidates = [t for t in trips if str(t.get("Cabin") or "").strip().lower() in cab_aliases] or trips
+    if not candidates:
+        return None, headers
+
+    def parse_hhmm(iso_str: str) -> tuple[str, int | None]:
+        if not iso_str:
+            return "", None
+        # Keep local clock HH:MM directly from ISO timestamp (e.g. 2027-10-26T18:30:00Z -> 18:30)
+        m_idx = iso_str.find("T")
+        if m_idx != -1 and len(iso_str) >= m_idx + 6:
+            hhmm = iso_str[m_idx + 1:m_idx + 6]
+            try:
+                return hhmm, int(hhmm[:2])
+            except ValueError:
+                return hhmm, None
+        return "", None
+
+    def rank_trip(t: dict[str, Any]) -> tuple[Any, ...]:
+        stops = int(t.get("Stops") if t.get("Stops") is not None else 9)
+        _, dep_h = parse_hhmm(str(t.get("DepartsAt") or ""))
+        evening_rank = 0 if (prefer_evening and dep_h is not None and dep_h >= 17) else 1
+        miles = int(t.get("MileageCost") or 10**9)
+        dur = int(t.get("TotalDuration") or 10**6)
+        return (stops > 0, evening_rank, stops, miles, dur)
+
+    best = min(candidates, key=rank_trip)
+    segs = best.get("AvailabilitySegments") or []
+    aircraft_parts: list[str] = []
+    flight_parts: list[str] = []
+    for s in segs:
+        fn = (s.get("FlightNumber") or "").strip()
+        if fn and fn not in flight_parts:
+            flight_parts.append(fn)
+        ac = (s.get("AircraftName") or s.get("AircraftCode") or "").strip()
+        if ac and ac not in aircraft_parts:
+            aircraft_parts.append(ac)
+
+    flights = (best.get("FlightNumbers") or ", ".join(flight_parts)).strip()
+    if not aircraft_parts and best.get("Aircraft"):
+        ac_raw = best.get("Aircraft")
+        if isinstance(ac_raw, list):
+            aircraft_parts = [str(x).strip() for x in ac_raw if str(x).strip()]
+        elif isinstance(ac_raw, str):
+            aircraft_parts = [ac_raw.strip()]
+
+    dep_hhmm, dep_hour = parse_hhmm(str(best.get("DepartsAt") or (segs[0].get("DepartsAt") if segs else "") or ""))
+    arr_hhmm, _ = parse_hhmm(str(best.get("ArrivesAt") or (segs[-1].get("ArrivesAt") if segs else "") or ""))
+    stops_val = int(best.get("Stops")) if best.get("Stops") is not None else max(0, len(segs) - 1)
+    dur_min = int(best.get("TotalDuration") or 0) or None
+
+    return {
+        "flight": flights,
+        "aircraft": " / ".join(dict.fromkeys(aircraft_parts)),
+        "stops": stops_val,
+        "duration_min": dur_min,
+        "dep_time": dep_hhmm,
+        "arr_time": arr_hhmm,
+        "dep_hour": dep_hour,
+        "booking_link": primary_link,
+    }, headers
 
 
 def fetch_page(api_key: str, params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -184,6 +389,8 @@ def expand_availability_item(item: dict[str, Any], today: dt.date) -> list[dict[
 
         pts = calc_all_currencies(program, miles) if miles > 0 else {}
         product = carriers.split(",")[0].strip() if carriers else program
+        avail_id = str(item.get("ID") or "").strip()
+        direct_avail = "True" if item.get(f"{code}Direct") else ("False" if f"{code}Direct" in item else "")
 
         rows.append({
             "date": date_str,
@@ -220,18 +427,20 @@ def expand_availability_item(item: dict[str, Any], today: dt.date) -> list[dict[
             "mr_indirect_avios": pts.get("amex_avios_hub") or "",
             "mb_path": pts.get("mb_path") or "",
             "mr_best": pts.get("amex_best") or "",
+            "availability_id": avail_id,
+            "direct_avail": direct_avail,
         })
     return rows
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sync award availability via Seats.aero Pro API")
-    parser.add_argument("--mode", choices=["weekly", "custom"], default="weekly")
+    parser.add_argument("--mode", choices=["daily", "weekly", "sniper", "custom"], default="daily")
     parser.add_argument("--origins", default="", help="Comma-separated origins for custom mode")
     parser.add_argument("--destinations", default="", help="Comma-separated destinations for custom mode")
     parser.add_argument("--cabins", default="economy,business,first", help="Cabins filter")
     parser.add_argument("--sources", default="", help="Optional comma-separated seats.aero sources")
-    parser.add_argument("--days-ahead", type=int, default=330, help="Search window in days")
+    parser.add_argument("--days-ahead", type=int, default=360, help="Search window in days (covers JAL 360d / ANA 355d)")
     parser.add_argument("--max-calls", type=int, default=80, help="Safety cap on API calls per run")
     parser.add_argument("--max-pages-per-bundle", type=int, default=2, help="Max pagination pages per bundle")
     parser.add_argument("--only-direct", action="store_true", help="Request direct flights only")
@@ -258,8 +467,10 @@ def main() -> int:
             "destinations": args.destinations,
             "cabins": args.cabins,
         }]
+    elif args.mode == "sniper":
+        bundles = build_sniper_bundles(today)
     else:
-        bundles = WEEKLY_ROUTE_BUNDLES
+        bundles = DAILY_ROUTE_BUNDLES
 
     all_rows: list[dict[str, Any]] = []
     calls_made = 0
@@ -270,14 +481,15 @@ def main() -> int:
         if calls_made >= args.max_calls:
             break
         cursor = None
-        for page in range(args.max_pages_per_bundle):
+        bundle_pages = int(bundle.get("max_pages", args.max_pages_per_bundle))
+        for page in range(bundle_pages):
             if calls_made >= args.max_calls:
                 break
             params: dict[str, Any] = {
                 "origin_airport": bundle["origins"],
                 "destination_airport": bundle["destinations"],
-                "start_date": start_date,
-                "end_date": end_date,
+                "start_date": bundle.get("start_date", start_date),
+                "end_date": bundle.get("end_date", end_date),
                 "take": 1000,
                 "cabins": bundle.get("cabins", args.cabins),
             }
