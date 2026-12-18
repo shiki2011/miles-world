@@ -463,20 +463,95 @@
   function renderFamilyCalendar() {
     const fc = state.data.spotlights.family_calendar || { counts: {}, fri_sun: [], late_oct: [], long_holidays: [] };
     const rfData = state.data.spotlights.rare_first_duo || { total_routes: 0, japan_routes: 0, items: [] };
+    const sol = state.data.spotlights.solaseed_watch || null;
     const counts = fc.counts || {};
     const tab = state.famCalTab;
     const cf = state.currencyFocus;
 
     // Update tab labels with live matched counts
+    const solNewsCnt = sol && sol.news && sol.news.items ? sol.news.items.length : 0;
     const labels = {
       late_oct: `10月最終週付近 (10/20〜11/4) [${fmt(counts.late_oct_total || 0)}件]`,
       fri_sun: `金曜往路 → 日曜復路 (2泊3日) [${fmt(counts.fri_sun_total || 0)}件]`,
       long_holidays: `日本の長期休暇・3連休 [${fmt(counts.long_holidays_total || 0)}件]`,
       rare_first_duo: `🥂 希少ファースト 2席以上速報 [${fmt(rfData.total_routes || 0)}路線]`,
+      solaseed: `🟢 ソラシドエア監視・Vpt比較${solNewsCnt > 0 ? ` [新着${solNewsCnt}件]` : ''}`,
     };
     $('famcal-tabs').querySelectorAll('button[data-fcal]').forEach((b) => {
       if (labels[b.dataset.fcal]) b.textContent = labels[b.dataset.fcal];
     });
+
+    if (tab === 'solaseed') {
+      if (!sol) {
+        $('famcal-summary').innerHTML = 'ソラシドエア監視データを準備中です。';
+        $('famcal-cards').innerHTML = '';
+        return;
+      }
+      const rem = sol.reminders || {};
+      const activeRems = rem.active || [];
+      const newsItems = (sol.news && sol.news.items) || [];
+      const routes = sol.routes_table || [];
+      $('famcal-summary').innerHTML = `次回一斉発売目安：<strong>${esc(rem.next_release_label || '年2回：1月下旬・8月下旬')}</strong>${rem.days_until_est !== undefined ? `（目安まであと約 <strong>${rem.days_until_est}日</strong>）` : ''} ／ ${esc(sol.vpoint_note || '')}`;
+
+      const remBanner = activeRems.length ? activeRems.map((r) => `
+        <div class="sol-banner sol-banner-hot">
+          <strong>⏰ ${esc(r.title)}</strong>
+          <p>${esc(r.period_note)} ${esc(r.action_tip)}</p>
+          <a href="${esc(r.url)}" target="_blank" rel="noopener">公式お知らせを確認 ↗</a>
+        </div>
+      `).join('') : `
+        <div class="sol-banner">
+          <strong>📅 年2回の一斉発売リマインダー稼働中（1月中旬・8月中旬に自動メール通知）</strong>
+          <p>次回目安：${esc(rem.next_release_label || '1月下旬 / 8月下旬')}。発売直前はVポイント→ソラシドマイルの事前移行（反映まで数日〜約1週間）をお忘れなく。</p>
+        </div>
+      `;
+
+      const newsHtml = newsItems.length ? `
+        <div class="sol-news-list">
+          ${newsItems.map((n) => `
+            <a class="sol-news-item" href="${esc(n.url)}" target="_blank" rel="noopener">
+              <span class="chip chip-ok">${esc(n.tag)}</span>
+              <strong>${esc(n.title)}</strong>
+              <span class="sol-news-arrow">↗</span>
+            </a>
+          `).join('')}
+        </div>
+      ` : `<p class="sol-muted">公開お知らせ・ふらっとマイル（片道3,000mi級）を毎日自動監視中。新しい減額マイルや一斉発売告知が公開され次第、こちらへの掲載＆メール通知を行います。</p>`;
+
+      const tableRows = routes.map((r) => `
+        <tr>
+          <td><strong>羽田 ⇄ ${esc(r.dest_ja)} (${esc(r.dest)})</strong></td>
+          <td class="num">${fmt(r.L_ow)} / ${fmt(r.R_ow)} / ${fmt(r.H_ow)}</td>
+          <td class="num"><strong>${fmt(r.L_4p_rt)} Vpt</strong></td>
+          <td class="num">${fmt(r.R_4p_rt)} Vpt</td>
+          <td class="num">${fmt(r.H_4p_rt)} Vpt</td>
+          <td>${esc(r.note)}</td>
+        </tr>
+      `).join('');
+
+      $('famcal-cards').innerHTML = `
+        <div class="sol-panel">
+          ${remBanner}
+          <div class="sol-links-row">
+            <a href="${esc(sol.members_url)}" target="_blank" rel="noopener" class="btn-primary">スマイルクラブ ログイン＆空席照会 ↗</a>
+            <a href="${esc(sol.info_url)}" target="_blank" rel="noopener" class="btn-outline-dark">公式お知らせ一覧 ↗</a>
+            <a href="${esc(sol.campaign_url)}" target="_blank" rel="noopener" class="btn-outline-dark">ふらっとマイル等キャンペーン ↗</a>
+          </div>
+          <h4 class="sol-subhead">公式お知らせ・減額マイル最新検知（ログイン不要の公開ページ監視）</h4>
+          ${newsHtml}
+          <h4 class="sol-subhead">羽田発 ソラシドエア全6路線 4人家族往復 必要Vポイント一覧（100%等価）</h4>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr><th>路線</th><th>片道(L/R/H期)</th><th>4人往復 L期</th><th>4人往復 R期</th><th>4人往復 H期</th><th>活用メモ</th></tr>
+              </thead>
+              <tbody>${tableRows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     if (tab === 'rare_first_duo') {
       const rfItems = rfData.items || [];
@@ -574,6 +649,7 @@
             ${d.cpp_jpy ? `<span class="chip chip-avios">約${d.cpp_jpy}円/mi</span>` : ''}
           </div>
           ${(outMeta || retMeta) ? `<div class="famcal-flight-meta">✈ 往路: ${esc(outMeta || '—')}${retMeta ? ` ／ 復路: ${esc(retMeta)}` : ''}</div>` : ''}
+          ${d.solaseed_ref ? `<div class="sol-inline-ref">🟢 <strong>ソラシド比較：</strong>${esc(d.solaseed_ref.verdict)}（${esc(d.solaseed_ref.range_label)}） <a href="${esc(d.solaseed_ref.booking_url)}" target="_blank" rel="noopener">公式照会 ↗</a></div>` : ''}
           <div class="spot-metrics">
             <div><span>4人往復 合計マイル</span><strong>${fmt(d.rt_miles_4p)}</strong></div>
             <div><span>1人往復マイル</span><strong>${fmt(d.rt_miles_1p)}</strong></div>

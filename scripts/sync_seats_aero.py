@@ -31,9 +31,9 @@ API_TRIPS_BASE = "https://seats.aero/partnerapi/trips"
 # Each bundle uses comma-delimited airports so one API call covers an entire corridor.
 # Total calls per daily run: ~22–44 calls (< 5% of the 1,000 calls/day Pro API quota).
 DAILY_ROUTE_BUNDLES: list[dict[str, Any]] = [
-    # 0. Japan Domestic (HND/NRT Economy ONLY — judged strictly by minimum miles, e.g., UA 6k / AA 7.5k)
-    {"name": "JP_Domestic_Out", "origins": "HND,NRT", "destinations": "CTS,OKA,ISG,MMY,FUK,KOJ", "cabins": "economy"},
-    {"name": "JP_Domestic_Back", "origins": "CTS,OKA,ISG,MMY,FUK,KOJ", "destinations": "HND,NRT", "cabins": "economy"},
+    # 0. Japan Domestic (HND/NRT Economy ONLY — covers Hokkaido, Okinawa, and all Solaseed Kyushu destinations)
+    {"name": "JP_Domestic_Out", "origins": "HND,NRT", "destinations": "CTS,OKA,ISG,MMY,FUK,KOJ,KMI,KMJ,NGS,OIT", "cabins": "economy"},
+    {"name": "JP_Domestic_Back", "origins": "CTS,OKA,ISG,MMY,FUK,KOJ,KMI,KMJ,NGS,OIT", "destinations": "HND,NRT", "cabins": "economy"},
     # 1. Japan <-> Near Asia (Seoul, Taipei, Hong Kong, Shanghai, Guam)
     {"name": "JP_to_NearAsia", "origins": "HND,NRT,KIX,FUK,NGO", "destinations": "ICN,GMP,TPE,HKG,PVG,GUM", "cabins": "economy,business,first"},
     {"name": "NearAsia_to_JP", "origins": "ICN,GMP,TPE,HKG,PVG,GUM", "destinations": "HND,NRT,KIX,FUK,NGO", "cabins": "economy,business,first"},
@@ -109,8 +109,8 @@ def build_sniper_bundles(today: dt.date) -> list[dict[str, Any]]:
     next_name, next_start, next_end = _next_holiday_window(today)
 
     sniper_corridors = [
-        ("JP_Domestic_Out", "HND,NRT", "CTS,OKA,ISG,MMY,FUK,KOJ", "economy"),
-        ("JP_Domestic_Back", "CTS,OKA,ISG,MMY,FUK,KOJ", "HND,NRT", "economy"),
+        ("JP_Domestic_Out", "HND,NRT", "CTS,OKA,ISG,MMY,FUK,KOJ,KMI,KMJ,NGS,OIT", "economy"),
+        ("JP_Domestic_Back", "CTS,OKA,ISG,MMY,FUK,KOJ,KMI,KMJ,NGS,OIT", "HND,NRT", "economy"),
         ("JP_Asia_Out", "HND,NRT,KIX,FUK,NGO", "SIN,BKK,HKG,TPE,ICN,GUM,DPS", "economy,business,first"),
         ("JP_Asia_Back", "SIN,BKK,HKG,TPE,ICN,GUM,DPS", "HND,NRT,KIX,FUK,NGO", "economy,business,first"),
         ("JP_Resort_Out", "HND,NRT,KIX", "HNL,KOA,SYD,MEL,AKL", "economy,business,first"),

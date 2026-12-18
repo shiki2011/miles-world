@@ -34,6 +34,7 @@ from typing import Any
 
 from editorial_catalog import AIRPORT_NAMES_JA
 from point_optimizer import PROGRAMS, calc_all_currencies, estimate_cash_and_cpp, normalize_program, tax_to_jpy
+from solaseed_watch import get_solaseed_comparison
 from sync_seats_aero import fetch_trip_details
 
 METRO_MAP: dict[str, str] = {
@@ -457,6 +458,7 @@ def build_pair_record(
         "out_avail_id": out_row.get("availability_id") or "",
         "ret_avail_id": ret_row.get("availability_id") or "",
         "trip_enriched": False,
+        "solaseed_ref": get_solaseed_comparison(dest, out_row["date"], rt_miles_1p) if is_domestic_rt else None,
     }
 
 
@@ -813,6 +815,7 @@ def select_new_deals_for_email(
     state: dict[str, Any],
     today_iso: str,
     force_send: bool = False,
+    solaseed_watch: dict[str, Any] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
     """Filter out recently notified deals (14-day cooldown unless miles dropped >=15%)."""
     notified: dict[str, dict[str, Any]] = dict(state.get("notified") or {})
@@ -822,7 +825,7 @@ def select_new_deals_for_email(
     for fp, info in notified.items():
         try:
             seen_d = dt.date.fromisoformat(info.get("date", "2000-01-01"))
-            if (today - seen_d).days <= 30:
+            if (today - seen_d).days <= 45:
                 pruned[fp] = info
         except ValueError:
             pass
@@ -833,6 +836,7 @@ def select_new_deals_for_email(
         "late_oct": [],
         "long_holidays": [],
         "rare_first_duo": [],
+        "solaseed_alerts": [],
     }
     caps = {"fri_sun": 4, "late_oct": 4, "long_holidays": 5, "rare_first_duo": 5}
 
@@ -863,6 +867,37 @@ def select_new_deals_for_email(
                     "date": today_iso,
                     "miles_1p": miles_metric,
                 }
+
+    # Solaseed Air: semi-annual release reminders (7-day cooldown) & public news/campaigns (30-day cooldown)
+    if solaseed_watch:
+        for rem in (solaseed_watch.get("reminders") or {}).get("active") or []:
+            fp = rem["id"]
+            prev = notified.get(fp)
+            age = (today - dt.date.fromisoformat(prev["date"])).days if prev else 999
+            if force_send or age >= 7:
+                picked["solaseed_alerts"].append({
+                    "kind": "reminder",
+                    "tag": "⏰ 一斉発売リマインダー",
+                    "title": rem["title"],
+                    "detail": f"{rem['period_note']} {rem['action_tip']}",
+                    "url": rem.get("url", ""),
+                })
+                notified[fp] = {"date": today_iso, "miles_1p": 0}
+
+        for item in (solaseed_watch.get("news") or {}).get("items") or []:
+            fp = item["id"]
+            prev = notified.get(fp)
+            age = (today - dt.date.fromisoformat(prev["date"])).days if prev else 999
+            if force_send or age >= 30:
+                if len(picked["solaseed_alerts"]) < 5:
+                    picked["solaseed_alerts"].append({
+                        "kind": "news",
+                        "tag": item.get("tag", "🟢 ソラシド公式お知らせ"),
+                        "title": item["title"],
+                        "detail": item.get("date", ""),
+                        "url": item.get("url", ""),
+                    })
+                notified[fp] = {"date": today_iso, "miles_1p": 0}
 
     new_state = {
         "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -895,6 +930,8 @@ def render_email_digest(
 ) -> tuple[str, str, str]:
     total = sum(len(v) for v in picked.values())
     tags = []
+    if picked.get("solaseed_alerts"):
+        tags.append(f"ソラシド {len(picked['solaseed_alerts'])}件")
     if picked["rare_first_duo"]:
         tags.append(f"希少F2席 {len(picked['rare_first_duo'])}件")
     if picked["fri_sun"]:
@@ -967,8 +1004,16 @@ def render_email_digest(
                 f"  4人合計: {d['rt_miles_4p']:,}mi (1人 {d['rt_miles_1p']:,}mi) | {' / '.join(pts_bits) or '直接移行外'}"
                 + (f"\n  便詳細: {out_meta}" if out_meta else "")
             )
+            if d.get("solaseed_ref"):
+                sr = d["solaseed_ref"]
+                txt_lines.append(f"  🟢 ソラシド比較: {sr['verdict']} ({sr['range_label']}) {sr['booking_url']}")
             if d.get("booking_url"):
                 txt_lines.append(f"  予約: {d['booking_url']}")
+        txt_lines.append("")
+    if picked.get("solaseed_alerts"):
+        txt_lines.append("=== 🟢 ソラシドエア 公式速報・一斉発売リマインダー ===")
+        for sa in picked["solaseed_alerts"]:
+            txt_lines.append(f"・[{sa['tag']}] {sa['title']}\n  {sa.get('detail', '')} {sa.get('url', '')}")
         txt_lines.append("")
     if site_url:
         txt_lines.append(f"詳細・全件検索はこちら: {site_url}#family-calendar")
@@ -976,6 +1021,26 @@ def render_email_digest(
 
     # Rich HTML body
     html_sections: list[str] = []
+
+    # Emerald Section: Solaseed Air Release Reminders & Public News/Campaigns
+    if picked.get("solaseed_alerts"):
+        sa_cards = []
+        for sa in picked["solaseed_alerts"]:
+            sa_link = f"<a href='{html.escape(sa['url'])}' style='color:#047857;font-size:12px;font-weight:700;text-decoration:underline;'>ソラシド公式で確認 ↗</a>" if sa.get("url") else ""
+            sa_cards.append(f"""
+            <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-left:4px solid #10B981;border-radius:10px;padding:12px 15px;margin-bottom:10px;">
+              <div style="margin-bottom:4px;"><span style="display:inline-block;background:#047857;color:#FFFFFF;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;">{html.escape(sa['tag'])}</span></div>
+              <div style="font-size:15px;font-weight:700;color:#064E3B;margin-bottom:4px;">{html.escape(sa['title'])}</div>
+              {f"<div style='font-size:12px;color:#1E293B;margin-bottom:6px;line-height:1.55;'>{html.escape(sa['detail'])}</div>" if sa.get('detail') else ''}
+              <div>{sa_link}</div>
+            </div>
+            """)
+        html_sections.append(f"""
+        <h2 style="font-size:16px;color:#047857;border-bottom:2px solid #10B981;padding-bottom:6px;margin:18px 0 12px 0;">
+          🟢 ソラシドエア 公式速報 ＆ 一斉発売リマインダー
+        </h2>
+        {''.join(sa_cards)}
+        """)
 
     # Champagne-Gold Section: Rare First 2+ Seats Duo Alert
     if picked["rare_first_duo"]:
@@ -1042,6 +1107,10 @@ def render_email_digest(
             flight_line = ""
             if out_meta or ret_meta:
                 flight_line = f"<div style='font-size:12px;color:#475569;background:#F8F6F1;padding:6px 10px;border-radius:6px;margin-bottom:8px;'>✈ 往路: {html.escape(out_meta or '詳細未取得')}{(' ／ 復路: ' + html.escape(ret_meta)) if ret_meta else ''}</div>"
+            sol_line = ""
+            if d.get("solaseed_ref"):
+                sr = d["solaseed_ref"]
+                sol_line = f"<div style='font-size:12px;color:#065F46;background:#ECFDF5;border:1px solid #A7F3D0;padding:6px 10px;border-radius:6px;margin-bottom:8px;'>🟢 <strong>ソラシド比較：</strong>{html.escape(sr['verdict'])}（{html.escape(sr['range_label'])}） <a href='{html.escape(sr['booking_url'])}' style='color:#047857;font-weight:700;'>公式照会 ↗</a></div>"
             tax_html = "燃油0円" if "KrisFlyer" in d["program"] else (f"諸税目安(4人): 約¥{d['rt_tax_jpy_4p']:,}" if d.get("rt_tax_jpy_4p") else "諸税: 予約画面で確認")
             cpp_html = f" ・ 推定価値 {d['cpp_jpy']}円/mi" if d.get("cpp_jpy") else ""
             book_btn = f"<a href='{html.escape(d['booking_url'])}' style='color:#0D1B2A;font-size:12px;font-weight:600;text-decoration:underline;'>公式サイトで確認 ↗</a>" if d.get("booking_url") else ""
@@ -1061,6 +1130,7 @@ def render_email_digest(
                 📅 <strong>{html.escape(d['out_date_ja'])} → {html.escape(d['ret_date_ja'])}</strong>（{d['nights']}泊） ・ {html.escape(d['product'])}（{html.escape(d['program'])}）
               </div>
               {flight_line}
+              {sol_line}
               <div style="font-size:14px;color:#0D1B2A;margin-bottom:6px;">
                 <strong>4人往復合計：{d['rt_miles_4p']:,} マイル</strong> <span style="font-size:12px;color:#64748B;">（1人往復 {d['rt_miles_1p']:,}mi / {tax_html}{cpp_html}）</span>
               </div>
@@ -1181,18 +1251,22 @@ def main() -> int:
     spotlights = report.get("spotlights") or {}
     cal = spotlights.get("family_calendar") or {}
     rf_duo = spotlights.get("rare_first_duo") or {}
-    if not cal and not rf_duo:
+    sol_watch = spotlights.get("solaseed_watch") or {}
+    if not cal and not rf_duo and not sol_watch:
         print("INFO: No alert datasets in report JSON; skipping.")
         return 0
 
     state_path = Path(args.state)
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
     today_iso = dt.date.today().isoformat()
-    picked, new_state = select_new_deals_for_email(cal, rf_duo, state, today_iso, force_send=args.force_send)
+    picked, new_state = select_new_deals_for_email(
+        cal, rf_duo, state, today_iso, force_send=args.force_send, solaseed_watch=sol_watch
+    )
     total_new = sum(len(v) for v in picked.values())
 
     print(
-        f"Alert scan ({args.run_mode}): rare_first_duo={len(picked['rare_first_duo'])}, "
+        f"Alert scan ({args.run_mode}): solaseed={len(picked['solaseed_alerts'])}, "
+        f"rare_first_duo={len(picked['rare_first_duo'])}, "
         f"fri_sun={len(picked['fri_sun'])}, late_oct={len(picked['late_oct'])}, "
         f"long_holidays={len(picked['long_holidays'])} (total new={total_new}, force={args.force_send})"
     )

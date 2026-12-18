@@ -155,7 +155,7 @@ jobs:
               --meta data/sync_meta.json
           fi
 
-      - name: Run full mileage analysis + /trips flight detail enrichment
+      - name: Run full mileage analysis + /trips flight detail + Solaseed news check
         env:
           SEATS_AERO_API_KEY: ${{ secrets.SEATS_AERO_API_KEY }}
         run: |
@@ -165,6 +165,7 @@ jobs:
               --sync-meta data/sync_meta.json \
               --enrich-trips \
               --max-trip-calls "${{ steps.mode.outputs.trip_cap }}" \
+              --check-solaseed-news \
               --out data/report_data.json
           elif [ -f data/baseline_vault.enc.json ]; then
             echo "No live API fetch; using pre-encrypted baseline vault."

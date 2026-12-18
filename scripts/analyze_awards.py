@@ -50,6 +50,7 @@ from family_alerts import (
     extract_family_calendar_deals,
     extract_rare_first_duo,
 )
+from solaseed_watch import build_solaseed_watch_payload
 
 JAPAN_AIRPORTS = {
     "HND", "NRT", "KIX", "ITM", "FUK", "CTS", "NGO", "OKA", "ISG", "MMY", "KOJ",
@@ -143,6 +144,7 @@ def analyze(
     sync_meta: dict[str, Any] | None,
     enrich_trips: bool = False,
     max_trip_calls: int = 35,
+    check_solaseed_news: bool = False,
 ) -> dict[str, Any]:
     total_rows = 0
     status_counts = collections.Counter()
@@ -839,6 +841,7 @@ def analyze(
 
     family_calendar = extract_family_calendar_deals(positive_jp_4_rows, min_seats=4)
     rare_first_duo = extract_rare_first_duo(positive_first_2_rows, min_seats=2, limit=24)
+    solaseed_watch = build_solaseed_watch_payload(fetch_live_news=check_solaseed_news)
     trip_enrich_meta: dict[str, Any] = {"calls_made": 0, "enriched_items": 0}
     if enrich_trips:
         api_key = os.environ.get("SEATS_AERO_API_KEY", "").strip()
@@ -881,6 +884,7 @@ def analyze(
             "japan_duo2": japan_duo2_picks,
             "family_calendar": family_calendar,
             "rare_first_duo": rare_first_duo,
+            "solaseed_watch": solaseed_watch,
             "vpoint_2026_alerts": [
                 {"title": "JQみずほルート（70%）新規申込終了", "date": "2026年1月21日", "impact": "必須カード「みずほマイレージクラブカード/ANA」が新規受付終了。既存保有者は継続可だが、新規は「三井住友ANAカード直接交換（60%）」または九州・函館「nimocaルート（70%）」が新定番。"},
                 {"title": "Vポイント → BA Avios / Flying Blue 直接移行終了", "date": "2026年3月31日", "impact": "海外マイルへの直接移行が終了。JAL系を狙う場合は「Vポイント→WAON POINT(1:1)→JALマイル(50%)」または「JRキューポ経由(50%)」を活用。"},
@@ -958,6 +962,7 @@ def main() -> int:
     parser.add_argument("--sync-meta", default="", help="Optional path to sync_meta.json from seats.aero")
     parser.add_argument("--enrich-trips", action="store_true", help="Call /partnerapi/trips on top family & Rare First hits")
     parser.add_argument("--max-trip-calls", type=int, default=35, help="Max /trips API calls per run")
+    parser.add_argument("--check-solaseed-news", action="store_true", help="Check Solaseed Air public info/campaign pages")
     parser.add_argument("--out", default="data/report_data.json", help="Output JSON path")
     args = parser.parse_args()
 
@@ -979,6 +984,7 @@ def main() -> int:
         sync_meta,
         enrich_trips=args.enrich_trips,
         max_trip_calls=args.max_trip_calls,
+        check_solaseed_news=args.check_solaseed_news,
     )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
