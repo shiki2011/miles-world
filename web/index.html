@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ポイントとマイルで広がる世界｜特典航空券 徹底分析アルマナック</title>
+  <meta name="description" content="43万件超の特典航空券データと2026年最新Vポイント・アメックス・Marriott Bonvoy交換ルートを統合分析。日本発の4人家族・友人2人旅から世界最高峰ファーストクラスまで。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600;700&family=Shippori+Mincho:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ================= PASSWORD GATE (Zero-Backend AES-256-GCM) ================= -->
+  <div id="auth-gate" class="auth-gate" aria-label="アクセス認証">
+    <div class="auth-backdrop"></div>
+    <div class="auth-card">
+      <div class="auth-card-top">
+        <span class="auth-kicker">PRIVATE EDITION · AES-256-GCM VAULT</span>
+        <h1 class="auth-title">ポイントとマイルで広がる世界</h1>
+        <p class="auth-subtitle">特典航空券 徹底分析アルマナック ＆ 週次ライブトラッカー</p>
+      </div>
+      <div class="auth-meta-strip" id="auth-meta-strip">
+        <div><span>ENCRYPTION</span><strong>PBKDF2-SHA256 / AES-256-GCM</strong></div>
+        <div><span>DATA SNAPSHOT</span><strong id="gate-snapshot-label">読込中...</strong></div>
+      </div>
+      <form id="auth-form" class="auth-form" autocomplete="off">
+        <label for="gate-password" class="auth-label">アクセスパスコード</label>
+        <div class="auth-input-row">
+          <input id="gate-password" type="password" placeholder="パスコードを入力してください" required autofocus />
+          <button type="submit" id="gate-submit" class="btn-primary">解錠して閲覧</button>
+        </div>
+        <p id="gate-error" class="auth-error" role="alert" hidden></p>
+        <p class="auth-hint">復号はブラウザ内の Web Crypto API で完結し、パスワードが外部サーバーへ送信されることはありません。</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MAIN MAGAZINE APPLICATION ================= -->
+  <div id="app-shell" class="app-shell" hidden>
+    <!-- Masthead / Navigation -->
+    <header class="masthead" id="top">
+      <div class="masthead-inner">
+        <a href="#top" class="brand">
+          <span class="brand-en">THE MILES ALMANAC</span>
+          <span class="brand-ja">ポイントとマイルで広がる世界</span>
+        </a>
+        <nav class="main-nav" aria-label="章ナビゲーション">
+          <a href="#spotlight">4人家族・友人2人</a>
+          <a href="#programs">プログラム</a>
+          <a href="#destinations">人気旅行先</a>
+          <a href="#short-haul">国内・近距離</a>
+          <a href="#cabins">F/J図鑑</a>
+          <a href="#sweet-spots">CSV発掘</a>
+          <a href="#budgets">ポイント別</a>
+          <a href="#plans">夢の26プラン</a>
+          <a href="#stats">統計分析</a>
+          <a href="#rankings">目的別TOP</a>
+          <a href="#explorer" class="nav-cta">データ検索</a>
+        </nav>
+        <div class="masthead-actions">
+          <button id="btn-refresh-modal" class="btn-ghost-sm" type="button" title="Seats.aero最新データの更新方法">データ更新</button>
+          <button id="btn-lock" class="btn-ghost-sm" type="button" title="ロックする">ロック</button>
+        </div>
+      </div>
+
+      <!-- Sticky Global Party & Point Currency Optimizer Bar -->
+      <div class="context-bar">
+        <div class="context-bar-inner">
+          <div class="context-group">
+            <span class="context-label">旅の人数</span>
+            <div class="segmented" id="party-switcher" role="group" aria-label="旅の人数">
+              <button type="button" data-party="4" class="active">4人家族</button>
+              <button type="button" data-party="2">友人2人・夫婦</button>
+              <button type="button" data-party="1">ソロ (1名)</button>
+            </div>
+          </div>
+          <div class="context-group">
+            <span class="context-label">重視ポイント軸</span>
+            <div class="segmented" id="currency-switcher" role="group" aria-label="重視ポイント軸">
+              <button type="button" data-currency="all" class="active">3軸すべて</button>
+              <button type="button" data-currency="vpoint">Vポイント</button>
+              <button type="button" data-currency="amex">アメックス MR</button>
+              <button type="button" data-currency="marriott">Marriott Bonvoy</button>
+            </div>
+          </div>
+          <div class="context-status">
+            <span class="status-tag" id="header-data-badge">—</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ================= EDITORIAL HERO ================= -->
+    <section class="hero">
+      <div class="hero-media">
+        <img id="hero-img" src="" alt="Singapore Airlines A380 First Class Suites" />
+        <div class="hero-scrim"></div>
+      </div>
+      <div class="hero-content">
+        <p class="hero-issue" id="hero-issue">ISSUE 2026 · AWARD FLIGHT DATA INTELLIGENCE</p>
+        <h1 class="hero-title">ポイントとマイルで<br />広がる世界</h1>
+        <p class="hero-lead">
+          単なる節約術ではない。日常の決済で貯まる <strong>Vポイント・アメックス・Marriott Bonvoy</strong> を最適ルートで掛け合わせれば、日本発の<strong>4人家族フルフラット海外旅行</strong>も、<strong>友人2人のファーストクラス乗り比べ</strong>も、現実の旅行計画へと変わる。
+        </p>
+        <div class="hero-metrics" id="hero-metrics"></div>
+        <div class="hero-actions">
+          <a href="#spotlight" class="btn-primary">日本発 4人家族・友人2人 特選へ</a>
+          <a href="#explorer" class="btn-outline-light">全データから空席を検索</a>
+        </div>
+      </div>
+    </section>
+
+    <main class="editorial-main">
+      <!-- ================= CHAPTER 0: JAPAN FAMILY 4 & DUO 2 + 2026 V-POINT/AMEX/MARRIOTT OPTIMIZATION ================= -->
+      <section class="section" id="spotlight">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">FEATURED SPOTLIGHT</span>
+            <h2>日本発「4人家族」＆「友人2人」実空席ハイライト</h2>
+            <p class="section-desc">
+              特典航空券最大の壁である「複数席の同時確保」を全43万行のデータから抽出。さらに<strong>2026年最新のVポイント・アメックス・Marriott Bonvoy交換ルート改定</strong>を踏まえ、人数モード連動で正確な必要ポイント合計を表示します。
+            </p>
+          </div>
+
+          <!-- 2026 Point Optimization Strategy Strip -->
+          <div class="strategy-grid" id="vpoint-alerts"></div>
+
+          <!-- Trio Currency Optimal Formula Strip -->
+          <div class="currency-trio-banner">
+            <div class="trio-card trio-vpoint">
+              <div class="trio-head"><span class="chip chip-vpoint">Vポイント</span><strong>2026年 最適ルート</strong></div>
+              <ul>
+                <li><strong>ソラシドエア 100%（等価）</strong>：羽田⇄九州 5,000pt〜 / 沖縄 9,000pt〜。<strong>4人家族国内線の最強武器</strong>。</li>
+                <li><strong>三井住友ANAカード 60%</strong>：みずほルート新規終了(2026/1/21)後の新定番（既存みずほ/九州nimocaは70%）。</li>
+                <li><strong>WAON / JRキューポ → JAL 50%</strong>：JALどこかにマイル(4人往復5.6万Vpt)＆バンコク/シドニーJALビジネスへ。</li>
+                <li class="muted-note">※ Vポイント→BA Avios / Flying Blue直接移行は2026年3月31日終了。</li>
+              </ul>
+            </div>
+            <div class="trio-card trio-amex">
+              <div class="trio-head"><span class="chip chip-amex">アメックス MR Plus</span><strong>2026年 最適ルート</strong></div>
+              <ul>
+                <li><strong>ANA 1:1（年4万mi上限）</strong>：最高レートだが上限があるため国内/近距離やVポイント補完に。</li>
+                <li><strong>海外11社 1.25:1（上限なし）</strong>：SQ KrisFlyer・Asia Miles・BA/QR Avios・Etihad・Virgin Atlanticへ無制限移行。</li>
+                <li><strong>Avios 1:1ハブ活用</strong>：BA/QR経由でFinnair Plusへ即時移し、JAL国内線6,000〜9,000 Avios帯やQsuiteを開放。</li>
+                <li class="muted-note">※ JAL直接は2.5:1で非効率。エミレーツ移行は2026年現在一時休止中。</li>
+              </ul>
+            </div>
+            <div class="trio-card trio-marriott">
+              <div class="trio-head"><span class="chip chip-marriott">Marriott Bonvoy</span><strong>2026年 最適ルート</strong></div>
+              <ul>
+                <li><strong>60,000pt単位で移行（実質2.4:1）</strong>：+5,000miボーナス発動。JAL・Atmos・Aeroplan・SQ・Aviosなど35社超対応。</li>
+                <li><strong>United特例 6万pt→3万mi（実質2.0:1）</strong>：ANA国内線6,000mi〜（友人名義OK・キャンセル無料）に最強。</li>
+                <li><strong>5泊目無料 × 航空券分担</strong>：ハワイ・モルディブ・バンコクの高級ホテル5連泊に充て、航空券はVpt/Amexと分担！</li>
+                <li class="muted-note">※ AA・Delta・LifeMilesは5,000miボーナス除外（3:1固定）。</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Family 4 vs Duo 2 Interactive Spotlight Tabs -->
+          <div class="sub-tabs" id="spotlight-tabs">
+            <button type="button" data-tab="family4" class="active">日本発 4人家族（4席以上 実空席確認済）</button>
+            <button type="button" data-tab="duo2">日本発 友人2人・夫婦（2席以上 実空席確認済）</button>
+          </div>
+          <div class="spotlight-cards" id="spotlight-cards"></div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 1: MILEAGE PROGRAM RANKING & TRANSFER MATRIX ================= -->
+      <section class="section section-tinted" id="programs">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 01</span>
+            <h2>マイレージプログラム便利さランキング ＆ 全20社交換マトリクス</h2>
+            <p class="section-desc">日本在住者の実用性（日本発着・提携網・取りやすさ・必要マイル・燃油・有効期限・移行・F/J・短距離・変更柔軟性の10指標）で総合評価。10万マイル獲得に必要な各ポイント数とAvios相互移行も完全整理。</p>
+          </div>
+
+          <div class="program-ranking-grid" id="program-ranking-grid"></div>
+
+          <div class="avios-callout" id="avios-callout"></div>
+
+          <div class="table-block">
+            <div class="table-header-row">
+              <h3>全20プログラム ポイント交換レート ＆ 10万マイル必要ポイント一覧</h3>
+              <span class="table-note">※ アメックス＝メンバーシップ・リワード・プラス登録時／Marriott＝6万ptボーナス最適化計算</span>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table" id="transfer-matrix-table"></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 2: POPULAR DESTINATIONS ================= -->
+      <section class="section" id="destinations">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 02</span>
+            <h2>日本人に人気の旅行先 26選 × マイル相性ランキング</h2>
+            <p class="section-desc">JTB・観光庁の最新トレンドを踏まえ、国内・近距離海外・中長距離海外の全26エリアを「人気度×ポイント効率×実データ空席数」で分析。マイルだからこそ手が届くセーシェル・モルディブ・シドニーの穴場性も可視化。</p>
+          </div>
+          <div class="sub-tabs" id="dest-tabs">
+            <button type="button" data-cat="all" class="active">全26エリア</button>
+            <button type="button" data-cat="国内">国内（6）</button>
+            <button type="button" data-cat="近距離海外">近距離海外（10）</button>
+            <button type="button" data-cat="中長距離海外">中長距離海外（11）</button>
+          </div>
+          <div class="dest-grid" id="dest-grid"></div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 3: LOW-POINT FREQUENT TRAVEL ================= -->
+      <section class="section section-tinted" id="short-haul">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 03</span>
+            <h2>少ないポイントで何度も旅行する方法｜国内線・近距離スイートスポット</h2>
+            <p class="section-desc">10万ポイントを1回で使い切るだけでなく、年間3〜5回の週末旅行に変える実践ガイド。CSV未収録の国内線は2026年公式制度（JALどこかにマイル・ソラシド100%・UA・Finnair/Qatar Avios・ANA刷新ルール）を網羅調査。</p>
+          </div>
+          <div class="short-haul-grid" id="short-haul-grid"></div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 4: WORLD'S FINEST FIRST & BUSINESS CLASSES ================= -->
+      <section class="section section-dark" id="cabins">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 04 · THE CABIN GALLERY</span>
+            <h2>ポイントで乗れる世界最高峰ファースト＆ビジネスクラス大図鑑</h2>
+            <p class="section-desc">座席・完全個室・ダブルベッド・キャビア＆シャンパン・専用ラウンジ・機内シャワーから、アメックス／Marriott／Vポイントでの到達ルート、そして現在のデータ内空席確認数まで写真付きで徹底解剖。</p>
+          </div>
+          <div class="sub-tabs sub-tabs-dark" id="cabin-tabs">
+            <button type="button" data-cabin="all" class="active">すべて（15コレクション）</button>
+            <button type="button" data-cabin="First">ファーストクラス（9）</button>
+            <button type="button" data-cabin="Business">ビジネスクラス（6）</button>
+          </div>
+          <div class="cabin-gallery" id="cabin-gallery"></div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 5: FULL-CSV SWEET SPOT DISCOVERY ================= -->
+      <section class="section" id="sweet-spots">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 05 · DATA ARBITRAGE</span>
+            <h2>全CSV横断｜特典航空券のスイートスポット＆価格の歪み発掘</h2>
+            <p class="section-desc">43万行のデータから「同じ便なのに必要マイルが2倍以上違うケース」「ビジネスより安いファースト」「統計的IQR外れ値」「2〜6席取れる希少ファースト」「第五の自由路線」を自動抽出。</p>
+          </div>
+          <div class="sub-tabs" id="sweetspot-tabs">
+            <button type="button" data-ss="price_gaps_2x" class="active">プログラム間2倍以上の価格差</button>
+            <button type="button" data-ss="first_cheaper_than_biz">ビジより安いファースト</button>
+            <button type="button" data-ss="iqr_outliers">統計的IQR外れ値</button>
+            <button type="button" data-ss="low_miles_low_tax">低マイル × 低諸税</button>
+            <button type="button" data-ss="first_4plus">4席以上取れる奇跡のF</button>
+            <button type="button" data-ss="first_2plus_routes">2席以上取れる希少F</button>
+            <button type="button" data-ss="fifth_freedom">第五の自由路線</button>
+            <button type="button" data-ss="direction_asymmetry">往路・復路の非対称性</button>
+          </div>
+          <div class="table-block">
+            <div class="table-header-row">
+              <h3 id="sweetspot-title">同一路線・同日・同クラスで必要マイルが2倍以上異なる歪み</h3>
+              <span class="table-note" id="sweetspot-note"></span>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table" id="sweetspot-table"></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 6: POINT BUDGET SIMULATOR ================= -->
+      <section class="section section-tinted" id="budgets">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 06 · BUDGET SIMULATOR</span>
+            <h2>ポイント数別に実現できる旅行（1万〜50万ポイント）</h2>
+            <p class="section-desc">手元のポイント数を選ぶと、<strong>アメックス MR・Marriott Bonvoy・Vポイント</strong>それぞれで「何回国内旅行できるか」「2人・4人家族でどこまで行けるか」「高級ホテル併用ならどう化けるか」を並べて比較できます。</p>
+          </div>
+          <div class="budget-selector" id="budget-selector" role="tablist" aria-label="ポイント数選択"></div>
+          <div class="budget-stage" id="budget-stage"></div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 7: 26 DREAM TRAVEL PLANS ================= -->
+      <section class="section" id="plans">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 07 · THE 26 ITINERARIES</span>
+            <h2>ポイントで実現する夢の旅行プラン 26選</h2>
+            <p class="section-desc">CSV実データに紐づく26の具体的旅程。写真で機内と旅先の両方をイメージしつつ、上部の「人数モード（4人家族／友人2人／ソロ）」切替で合計必要ポイントとMarriott Bonvoyホテル連携を即座に確認できます。</p>
+          </div>
+          <div class="sub-tabs" id="plan-tabs">
+            <button type="button" data-filter="all" class="active">全26プラン</button>
+            <button type="button" data-filter="family4">4人家族におすすめ</button>
+            <button type="button" data-filter="duo2">友人2人・夫婦におすすめ</button>
+            <button type="button" data-filter="solo">ソロ・ファースト世界周遊</button>
+          </div>
+          <div class="plans-grid" id="plans-grid"></div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 8: STATISTICAL ANALYSIS ================= -->
+      <section class="section section-tinted" id="stats">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 08 · STATISTICAL DEEP DIVE</span>
+            <h2>統計学的に読み解く特典航空券の傾向と法則</h2>
+            <p class="section-desc">430,141行の特典航空券と238,990行のアップグレード専用在庫を厳密に分離解析。曜日・月・出発リードタイム・諸税・飛行時間効率を可視化し、一時点スナップショットの統計的限界も明記します。</p>
+          </div>
+
+          <div class="stats-kpi-row" id="stats-kpi-row"></div>
+
+          <div class="charts-grid">
+            <div class="chart-card">
+              <h3>出発までの日数（リードタイム）と空席率</h3>
+              <p class="chart-sub">シンガポール航空は半年〜1年先の早期予約でビジネス空席率が71%へ急上昇（直前は10.8%）。</p>
+              <div id="chart-lead" class="svg-chart"></div>
+            </div>
+            <div class="chart-card">
+              <h3>月別 空席状況推移（2026年12月〜2027年12月）</h3>
+              <p class="chart-sub">全プログラム合計 vs SQビジネス / SQファーストの月別空席確認率。</p>
+              <div id="chart-month" class="svg-chart"></div>
+            </div>
+            <div class="chart-card">
+              <h3>曜日別の空席率（月〜日）</h3>
+              <p class="chart-sub">火・水曜の平日中日が相対的に狙い目か、週末との差を検証。</p>
+              <div id="chart-weekday" class="svg-chart"></div>
+            </div>
+            <div class="chart-card">
+              <h3>プログラム別 諸税・燃油サーチャージ中央値（円換算目安）</h3>
+              <p class="chart-sub">同じ便でもプログラム次第で諸税が数千円〜10万円超まで激変。</p>
+              <div id="chart-taxes" class="svg-chart"></div>
+            </div>
+          </div>
+
+          <div class="two-col-tables">
+            <div class="table-block">
+              <div class="table-header-row">
+                <h3>プログラム × クラス別 必要マイル分布（min / median / max）</h3>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table" id="prog-dist-table"></table>
+              </div>
+            </div>
+            <div class="table-block">
+              <div class="table-header-row">
+                <h3>【厳密分離】アップグレード専用在庫の分析（238,990行）</h3>
+                <span class="table-note">通常特典とは合算しない別枠集計</span>
+              </div>
+              <div id="upgrade-summary-box" class="upgrade-box"></div>
+            </div>
+          </div>
+
+          <div class="method-guardrails" id="method-guardrails"></div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 9: 14 PURPOSE-BASED RANKINGS ================= -->
+      <section class="section" id="rankings">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 09 · DEFINITIVE RANKINGS</span>
+            <h2>目的別ランキング 全14選（TOP20 / TOP30）</h2>
+            <p class="section-desc">日本発着の最安から、ビジネスクラス・ファーストクラス・飛行時間効率・複数人向け・今しか乗れない希少機材まで、目的に合わせて即座にランキングを切り替えて比較できます。</p>
+          </div>
+          <div class="sub-tabs" id="ranking-tabs">
+            <button type="button" data-rk="japan_top30" class="active">日本発着 割安 TOP30</button>
+            <button type="button" data-rk="near_asia_top20">近距離海外 TOP20</button>
+            <button type="button" data-rk="business_top30">ビジネス TOP30</button>
+            <button type="button" data-rk="first_top30">ファースト TOP30</button>
+            <button type="button" data-rk="group_premium_top20">家族・友人 上級クラス TOP20</button>
+            <button type="button" data-rk="long_eff_top20">飛行時間効率 TOP20</button>
+            <button type="button" data-rk="bucket_list_top20">一生に一度 TOP20</button>
+            <button type="button" data-rk="rare_aircraft_now">今しか乗れない希少機材</button>
+          </div>
+          <div class="table-block">
+            <div class="table-header-row">
+              <h3 id="ranking-title">日本発着の割安な特典航空券 TOP30</h3>
+              <span class="table-note" id="ranking-note"></span>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table" id="ranking-table"></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= CHAPTER 10: INTERACTIVE AWARD EXPLORER ================= -->
+      <section class="section section-tinted" id="explorer">
+        <div class="container">
+          <div class="section-header">
+            <span class="chapter-num">CHAPTER 10 · INTERACTIVE EXPLORER</span>
+            <h2>ライブ特典航空券エクスプローラー（条件絞り込み検索）</h2>
+            <p class="section-desc">スナップショット／Seats.aero API から抽出した厳選ユニーク路線を、出発空港・人数（4席以上／2席以上）・クラス・交換可能ポイント（Vポイント／アメックス／Marriott）で即座にフィルタリング。</p>
+          </div>
+
+          <div class="explorer-controls">
+            <div class="filter-field">
+              <label for="exp-search">空港・都市・航空会社</label>
+              <input id="exp-search" type="search" placeholder="例: HND, KIX, SYD, シンガポール, JAL" />
+            </div>
+            <div class="filter-field">
+              <label for="exp-jp">日本発着</label>
+              <select id="exp-jp">
+                <option value="jp">日本発着のみ</option>
+                <option value="all">世界中すべて</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-seats">必要席数</label>
+              <select id="exp-seats">
+                <option value="0">指定なし（不明含む）</option>
+                <option value="1">1席以上（空席確認済）</option>
+                <option value="2">2席以上（友人・夫婦）</option>
+                <option value="4" selected>4席以上（4人家族）</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-cabin">座席クラス</label>
+              <select id="exp-cabin">
+                <option value="all">すべて</option>
+                <option value="First">First</option>
+                <option value="Business">Business</option>
+                <option value="Premium Economy">Premium Economy</option>
+                <option value="Economy">Economy</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-currency">利用したいポイント</label>
+              <select id="exp-currency">
+                <option value="all">すべて（交換不可含む）</option>
+                <option value="vpoint">Vポイントで交換可</option>
+                <option value="amex_direct">アメックス直接可</option>
+                <option value="marriott">Marriott Bonvoy可</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="exp-sort">並び順</label>
+              <select id="exp-sort">
+                <option value="miles_asc">必要マイルが少ない順</option>
+                <option value="cpp_desc">1マイル価値が高い順</option>
+                <option value="seats_desc">空席数が多い順</option>
+                <option value="tax_asc">諸税が安い順</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="explorer-meta-bar">
+            <span id="exp-count">0件ヒット</span>
+            <span class="table-note">※ 現金価格・円換算諸税は1pt価値比較のための参考推計値です。発券前に必ず各社公式サイトで最終空席と諸税をご確認ください。</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="explorer-table"></table>
+          </div>
+          <div class="explorer-pager">
+            <button type="button" id="exp-more" class="btn-outline-dark" hidden>さらに表示</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong class="footer-brand">THE MILES ALMANAC — ポイントとマイルで広がる世界</strong>
+          <p class="footer-note">
+            GitHub Pages（無料枠）＋ GitHub Actions（週次自動・リクエスト更新）＋ ブラウザ完結 AES-256-GCM 暗号化で運用。<br />
+            本サイトは過去スナップショットまたは Seats.aero Pro API キャッシュの統計分析であり、予約時点での空席・燃油サーチャージ・提携ルールを保証するものではありません。
+          </p>
+        </div>
+        <div class="footer-meta" id="footer-meta"></div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ================= REFRESH / AUTOMATION MODAL ================= -->
+  <div id="refresh-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="modal"></div>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3>最新データの週次自動更新 ＆ リクエスト更新（無料枠）</h3>
+        <button type="button" class="modal-close" data-close="modal" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body">
+        <p>このサイトは <strong>GitHub Actions + GitHub Pages（完全無料）</strong> と <strong>Seats.aero Pro API（1日1,000コール枠）</strong> を組み合わせて自動更新されます。</p>
+        <div class="refresh-modes">
+          <div class="refresh-box">
+            <strong>① 毎週月曜 00:00 JST 自動更新（標準）</strong>
+            <p>日本発着（羽田・成田・関空・福岡・中部）と世界主要F/J路線をわずか <strong>約25〜40 APIコール</strong>（日次上限の4%未満）で取得し、統計・ランキング・暗号化Vaultを再生成して自動公開します。</p>
+          </div>
+          <div class="refresh-box">
+            <strong>② リクエストベース手動更新（On-Demand）</strong>
+            <p>「今週末の羽田→ホノルルだけ調べたい」「夏休みのシドニー4席を更新したい」時は、GitHub Actions の <em>Run workflow</em> から出発地・到着地・クラスを指定して数分で反映できます。</p>
+          </div>
+        </div>
+        <div id="refresh-status-detail" class="refresh-detail"></div>
+        <div class="modal-actions">
+          <a id="github-actions-link" href="#" target="_blank" rel="noopener" class="btn-primary" hidden>GitHub Actions で今すぐ更新を実行 ↗</a>
+          <button type="button" class="btn-outline-dark" data-close="modal">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= IMAGE LIGHTBOX ================= -->
+  <div id="lightbox" class="modal" hidden>
+    <div class="modal-backdrop" data-close="lightbox"></div>
+    <figure class="lightbox-figure">
+      <img id="lightbox-img" src="" alt="" />
+      <figcaption id="lightbox-caption"></figcaption>
+      <button type="button" class="lightbox-close" data-close="lightbox" aria-label="閉じる">×</button>
+    </figure>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Raw CSVs & unencrypted analysis output must never be committed to public repos
+raw_data/
+*.csv
+*.zip
+data/report_data.json
+data/live_awards.csv
+data/sync_meta.json
+dist/
+.env
+__pycache__/
+*.pyc
+.DS_Store

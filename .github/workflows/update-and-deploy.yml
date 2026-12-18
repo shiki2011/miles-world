@@ -1,0 +1,138 @@
+name: Weekly & On-Demand Award Sync + Encrypted Pages Deploy
+
+on:
+  # 毎週月曜 00:00 JST (日曜 15:00 UTC) に自動実行（無料枠内）
+  schedule:
+    - cron: '0 15 * * 0'
+
+  # リクエストベース手動実行（GitHub Actions画面の "Run workflow" から即座に更新可能）
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '更新モード (weekly=日本発着＋主要路線20束 / custom=指定路線のみ / rebuild_only=再ビルド)'
+        required: true
+        default: 'weekly'
+        type: choice
+        options:
+          - weekly
+          - custom
+          - rebuild_only
+      origins:
+        description: '[custom時] 出発空港（カンマ区切り 例: HND,NRT,KIX）'
+        required: false
+        default: 'HND,NRT,KIX'
+        type: string
+      destinations:
+        description: '[custom時] 到着空港（カンマ区切り 例: HNL,SIN,BKK,SYD,CDG）'
+        required: false
+        default: 'HNL,SIN,BKK,SYD'
+        type: string
+      cabins:
+        description: '[custom時] 対象クラス'
+        required: false
+        default: 'economy,business,first'
+        type: string
+      max_calls:
+        description: 'Seats.aero API 消費コール上限（日次上限1,000に対する安全弁）'
+        required: false
+        default: '60'
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch latest award availability from Seats.aero Pro API
+        if: ${{ inputs.mode != 'rebuild_only' }}
+        env:
+          SEATS_AERO_API_KEY: ${{ secrets.SEATS_AERO_API_KEY }}
+        run: |
+          if [ -z "$SEATS_AERO_API_KEY" ]; then
+            echo "WARNING: SEATS_AERO_API_KEY secret is not configured. Checking for fallback snapshot..."
+            exit 0
+          fi
+          MODE="${{ inputs.mode || 'weekly' }}"
+          MAX_CALLS="${{ inputs.max_calls || '60' }}"
+          if [ "$MODE" = "custom" ]; then
+            python3 scripts/sync_seats_aero.py \
+              --mode custom \
+              --origins "${{ inputs.origins }}" \
+              --destinations "${{ inputs.destinations }}" \
+              --cabins "${{ inputs.cabins }}" \
+              --max-calls "$MAX_CALLS" \
+              --out data/live_awards.csv \
+              --meta data/sync_meta.json
+          else
+            python3 scripts/sync_seats_aero.py \
+              --mode weekly \
+              --max-calls "$MAX_CALLS" \
+              --out data/live_awards.csv \
+              --meta data/sync_meta.json
+          fi
+
+      - name: Run full mileage analysis & 3-currency point optimizer
+        run: |
+          if [ -f data/live_awards.csv ]; then
+            python3 scripts/analyze_awards.py \
+              --award-csv data/live_awards.csv \
+              --sync-meta data/sync_meta.json \
+              --out data/report_data.json
+          elif [ -f data/baseline_vault.enc.json ]; then
+            echo "No live API fetch; using pre-encrypted baseline vault."
+          else
+            echo "ERROR: Neither SEATS_AERO_API_KEY live fetch nor data/baseline_vault.enc.json found."
+            exit 1
+          fi
+
+      - name: Encrypt report payload (AES-256-GCM) & assemble dist/
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -f data/report_data.json ]; then
+            python3 scripts/encrypt_site.py \
+              --web-dir web \
+              --data data/report_data.json \
+              --out dist \
+              --github-repo "$GITHUB_REPOSITORY"
+          else
+            mkdir -p dist/data
+            cp -r web/* dist/
+            cp data/baseline_vault.enc.json dist/data/vault.enc.json
+            python3 -c 'import json, os, pathlib; p = pathlib.Path("dist/data/vault.enc.json"); d = json.loads(p.read_text(encoding="utf-8")); d["github_repo"] = os.environ.get("GITHUB_REPOSITORY", ""); p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")'
+            touch dist/.nojekyll
+          fi
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
