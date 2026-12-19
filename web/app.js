@@ -482,7 +482,7 @@
     const hnlHits = hnl && hnl.counts ? (hnl.counts.total_holiday_hits || 0) : 0;
     const labels = {
       honolulu_vip: `🌺 ホノルル4人J/F（最優先）${hnlHits > 0 ? ` [${fmt(hnlHits)}件]` : ''}`,
-      late_oct: `10月最終週付近 (10/20〜11/4) [${fmt(counts.late_oct_total || 0)}件]`,
+      late_oct: `10月ラスト2週 (10/18〜31・土日挟み) [${fmt(counts.late_oct_total || 0)}件]`,
       fri_sun: `金曜往路 → 日曜復路 (2泊3日) [${fmt(counts.fri_sun_total || 0)}件]`,
       long_holidays: `日本の長期休暇・3連休 [${fmt(counts.long_holidays_total || 0)}件]`,
       rare_first_duo: `🥂 希少ファースト 2席以上速報 [${fmt(rfData.total_routes || 0)}路線]`,
@@ -855,7 +855,7 @@
 
     const items = fc[tab] || [];
     $('famcal-summary').innerHTML = tab === 'late_oct'
-      ? `10月20日〜11月4日発着の往復4席以上おすすめプランから上位 <strong>${items.length}件</strong> を厳選表示（1日3回自動監視）`
+      ? `10月18日〜10月31日完結（11月除外）かつ<strong>土日を挟む</strong>往復4席以上おすすめプラン上位 <strong>${items.length}件</strong> を厳選表示（1日3回自動監視）`
       : `金曜発→日曜戻（2泊3日）の往復4席以上プラン上位 <strong>${items.length}件</strong>（<code>/trips</code>連携により金曜17時以降発・直行便を自動優遇）`;
 
     if (!items.length) {

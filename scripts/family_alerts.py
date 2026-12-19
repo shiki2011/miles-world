@@ -5,7 +5,7 @@ Family Calendar & Rare First Class (2+ Seats) Matcher + Seats.aero `/trips` Enri
 
 Matches verified positive award availability across 4 alert channels:
   1. fri_sun        : 4+ seats round-trip, Friday outbound -> Sunday return (highlights after-work Fri >=17:00 nonstop!)
-  2. late_oct       : 4+ seats round-trip around late October (Oct 20 - Nov 4)
+  2. late_oct       : 4+ seats round-trip in the last 2 weeks of October (Oct 18 - Oct 31, spanning Sat & Sun)
   3. long_holidays  : 4+ seats round-trip during Japanese long holidays (GW, Summer/Obon, SW, New Year, Spring Break, 3-day weekends)
   4. rare_first_duo : 2+ seats verified First Class on iconic flagship cabins (ANA FLYING HONU/THE Suite, JAL A350-1000/B77W, SQ A380 Suites, Etihad A380 Apartment, LH B747-8, Emirates, Cathay, etc.)
 
@@ -305,12 +305,24 @@ def long_holiday_label(out_d: dt.date, ret_d: dt.date) -> str | None:
     return None
 
 
+def spans_sat_and_sun(out_d: dt.date, ret_d: dt.date) -> bool:
+    """True if the inclusive travel window [out_d, ret_d] covers both Saturday(5) and Sunday(6)."""
+    days = (ret_d - out_d).days
+    if days < 1:
+        return False
+    wds = {(out_d + dt.timedelta(days=i)).weekday() for i in range(days + 1)}
+    return 5 in wds and 6 in wds
+
+
 def is_late_oct_window(out_d: dt.date, ret_d: dt.date) -> bool:
-    if (out_d.month == 10 and out_d.day >= 20) or (out_d.month == 11 and out_d.day <= 2):
-        return (ret_d - out_d).days <= 10
-    if out_d.month == 10 and out_d.day in (18, 19) and ret_d.month == 10 and ret_d.day >= 24:
-        return True
-    return False
+    """Strictly the last 2 weeks of October (Oct 18 - Oct 31, no November dates) AND must span Sat & Sun."""
+    if out_d.month != 10 or ret_d.month != 10:
+        return False
+    if not (18 <= out_d.day <= 31 and 18 <= ret_d.day <= 31):
+        return False
+    if not (2 <= (ret_d - out_d).days <= 10):
+        return False
+    return spans_sat_and_sun(out_d, ret_d)
 
 
 def fmt_date_ja(iso_date: str) -> str:
@@ -416,7 +428,7 @@ def build_pair_record(
     seat_bonus = min(min_seats, 9) * 1.2
     cpp_bonus = min((cpp or 2.0) * 3.0, 22)
     metro_bonus = 5 if metro in ("TYO", "OSA") else 0
-    window_bonus = 10 if window_tag in ("お盆ピーク", "ゴールデンウィーク", "年末年始(12/20-1/5)", "春休み(3/20-4/5)", "夏休み(7/25-8/31)", "10月最終週付近", "金曜発→日曜戻") else 4
+    window_bonus = 10 if window_tag in ("お盆ピーク", "ゴールデンウィーク", "年末年始(12/20-1/5)", "春休み(3/20-4/5)", "夏休み(7/25-8/31)", "10月ラスト2週(土日挟み)", "金曜発→日曜戻") else 4
     same_prog_bonus = 5 if prog == prog_ret else 0
     after_work_bonus = 18 if after_work_fri else 0
     direct_bonus = 6 if (out_stops == 0 and ret_stops == 0) else 0
@@ -559,8 +571,8 @@ def extract_family_calendar_deals(
                 if bo["miles"] + br["miles"] <= max_rt:
                     fri_sun_raw.append(build_pair_record("fri_sun", "金曜発→日曜戻", metro, dest, bo, br))
 
-        if (od.month == 10 and od.day >= 18) or (od.month == 11 and od.day <= 2):
-            for nights in (4, 5, 3, 6, 2, 7, 8, 9):
+        if od.month == 10 and 18 <= od.day <= 29:
+            for nights in (4, 5, 3, 2, 6, 7, 8, 9, 10):
                 rd = od + dt.timedelta(days=nights)
                 if not is_late_oct_window(od, rd):
                     continue
@@ -568,7 +580,7 @@ def extract_family_calendar_deals(
                 if rets:
                     bo, br = pick_best_pair(outs, rets)
                     if bo["miles"] + br["miles"] <= max_rt:
-                        late_oct_raw.append(build_pair_record("late_oct", "10月最終週付近", metro, dest, bo, br))
+                        late_oct_raw.append(build_pair_record("late_oct", "10月ラスト2週(土日挟み)", metro, dest, bo, br))
                         break
 
         for nights in (4, 5, 6, 3, 2, 7, 8, 9):
@@ -1048,7 +1060,7 @@ def render_email_digest(
     if picked["fri_sun"]:
         tags.append(f"金→日 {len(picked['fri_sun'])}件")
     if picked["late_oct"]:
-        tags.append(f"10月最終週 {len(picked['late_oct'])}件")
+        tags.append(f"10月ラスト2週 {len(picked['late_oct'])}件")
     if picked["long_holidays"]:
         tags.append(f"長期休暇 {len(picked['long_holidays'])}件")
 
@@ -1066,8 +1078,8 @@ def render_email_digest(
 
     family_sections = [
         ("fri_sun", "🗓 4人家族｜金曜往路 → 日曜復路（週末2泊3日・4席以上）"),
-        ("late_oct", "🎃 4人家族｜10月最終週付近（10/20〜11/4・4席以上）"),
-        ("long_holidays", "🏖 4人家族｜日本の長期休暇・3連休（GW・お盆・夏休み・SW・年末年始・春休み）"),
+        ("late_oct", "🎃 4人家族｜10月ラスト2週・土日挟み（10/18〜10/31完結・4席以上）"),
+        ("long_holidays", "🏖 4人家族｜日本の長期休暇・3連休（7期間別・4席以上）"),
     ]
 
     # Plain-text body

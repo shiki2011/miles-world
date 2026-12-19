@@ -83,7 +83,7 @@ def _next_holiday_window(today: dt.date) -> tuple[str, str, str]:
             ("SpringBreak", dt.date(y, 3, 20), dt.date(y, 4, 5)),
             ("GW", dt.date(y, 4, 27), dt.date(y, 5, 6)),
             ("SummerBreak", dt.date(y, 7, 25), dt.date(y, 8, 31)),
-            ("LateOct", dt.date(y, 10, 18), dt.date(y, 11, 6)),
+            ("LateOct", dt.date(y, 10, 18), dt.date(y, 10, 31)),
             ("NewYear", dt.date(y, 12, 20), dt.date(y + 1, 1, 5)),
         ])
     future = [c for c in candidates if c[2] >= today + dt.timedelta(days=7)]
@@ -103,9 +103,9 @@ def build_sniper_bundles(today: dt.date) -> list[dict[str, Any]]:
     lm_start = today.isoformat()
     lm_end = (today + dt.timedelta(days=16)).isoformat()
 
-    oct_year = today.year if (today.month, today.day) <= (11, 2) else today.year + 1
+    oct_year = today.year if (today.month, today.day) <= (10, 29) else today.year + 1
     oct_start = max(today, dt.date(oct_year, 10, 18)).isoformat()
-    oct_end = dt.date(oct_year, 11, 6).isoformat()
+    oct_end = dt.date(oct_year, 10, 31).isoformat()
     next_name, next_start, next_end = _next_holiday_window(today)
 
     sniper_corridors = [

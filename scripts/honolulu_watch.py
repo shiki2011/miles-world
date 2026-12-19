@@ -4,7 +4,7 @@ Honolulu VIP Family-of-4 (Business / First) Priority Alert & 360d/355d Release C
 
 Monitors Japan <-> Honolulu (HNL/KOA) Business & First Class around Japanese long holidays
 (expanded +/- 3 days around Spring Break 3/20-4/5, GW 4/27-5/6, Summer 7/25-8/31,
-Silver Week 9/17-9/25, Late October 10/20-11/4, and New Year 12/20-1/5) across 3 tiers:
+Silver Week 9/17-9/25, Late October 10/18-10/31 (Sat+Sun span), and New Year 12/20-1/5) across 3 tiers:
   1. roundtrip_4plus : Outbound AND return both >= 4 seats (Business/First)
   2. oneway_4plus    : Outbound OR return >= 4 seats (grab immediately via one-way award!)
   3. split_2plus2    : Same date with >= 2 distinct flights/airports/programs each having >= 2 seats (2+2 split)
@@ -39,7 +39,7 @@ HOLIDAY_RELEASE_TARGETS = [
     ("ゴールデンウィーク (4/27〜5/6)", 4, 27, "GW前半 4/27出発基準（4/25〜26前倒し発は枠が出やすい）"),
     ("夏休み序盤 (7/25〜8/31)", 7, 25, "夏休み開始 7/25出発基準（お盆より取りやすく狙い目）"),
     ("お盆ピーク (8/8〜8/17)", 8, 8, "お盆最繁忙期 8/8出発基準（355/360日前ジャスト必須）"),
-    ("10月最終週付近 (10/20〜11/4)", 10, 22, "10月最終週 10/22出発基準（秋休み・文化の日連休）"),
+    ("10月ラスト2週 (10/18〜10/31・土日挟み)", 10, 22, "10月ラスト2週 10/22頃出発基準（10月完結・土日挟み日程）"),
     ("年末年始 (12/20〜1/5)", 12, 20, "冬休み開始 12/20出発基準（12/24以前発は圧倒的に有利）"),
 ]
 
@@ -126,9 +126,9 @@ def holiday_window_plus_minus_3d(d: dt.date) -> str | None:
     # Silver Week 9/17-9/25 (+/-3d => 9/14-9/28)
     if m == 9 and 14 <= day <= 28:
         return "SW前後(9/14-9/28)"
-    # Late Oct 10/20-11/4 (+/-3d => 10/17-11/7)
-    if (m == 10 and day >= 17) or (m == 11 and day <= 7):
-        return "10月最終週前後(10/17-11/7)"
+    # Late Oct: strictly last 2 weeks of October (Oct 18-31, no November dates)
+    if m == 10 and 18 <= day <= 31:
+        return "10月ラスト2週(10/18-10/31)"
     # New Year 12/20-1/5 (+/-3d => 12/17-1/8)
     if (m == 12 and day >= 17) or (m == 1 and day <= 8):
         return "年末年始前後(12/17-1/8)"
@@ -381,9 +381,9 @@ def compute_hnl_release_calendar(today: dt.date) -> dict[str, Any]:
         "upcoming_releases": schedule_rows[:8],
         "active_reminders": active_reminders,
         "strategy_tips": [
-            "ANA国際線は片道発券が可能：355日前 09:00 JST にまず『往路（成田→ホノルル A380 FLYING HONU）』の4席（または2席×2便）を最優先確保し、数日後に復路を押さえるのが王道です。",
-            "ANAホノルル ビジネス片道目安：L期 40,000mi / R期 42,500〜43,000mi / H期 67,500mi（4人片道 16万〜27万mi）。事前に『特典利用者登録』とポイント移行を完了させておきましょう。",
-            "本アラートは Seats.aero 経由で『長期休暇前後(±3日)の往復4席 / 片道4席 / 同日2+2分割』を1日3回自動監視し、突発ドロップやハワイアン(Atmos)・JAL提携枠が出た瞬間に最優先メール通知します。",
+            "【現実解①：2便分割（2席＋2席）】ANA A380 FLYING HONUは平会員の初期開放が1便2席のことも多いため、10月最終週や夏休み序盤（R期：片道42,500mi）を狙い、成田夜2便（NH182/NH184）または羽田便（NH186）へ『親1＋子1』ずつ同日2席＋2席で分けるのが最も現実的です。",
+            "【現実解②：片道発券＆アメックス上限対策】ANA国際線は片道発券可能（L期40,000 / R期42,500 / H期67,500mi）。ただし日本アメックス→ANAは年4万mi上限があるため、4人往復（34万〜54万mi）を賄うにはVポイント（三井住友ANA 60%）やMarriott併用＋事前の『特典利用者登録』が必須です。",
+            "【現実解③：Seats.aero他社マイル併用】Atmos(JAL/ハワイアン 60,000〜65,000mi)・Aeroplan(ANA 75,000mi)ならアメックス上限なし＆低燃油で4人分を一括移行可能。本アラートは平均よりお得な便（ビジ片道85,000mi以下・F115,000mi以下）だけを最優先メール通知し、割高便はサイト参考表示にとどめます。",
         ],
     }
 
@@ -453,13 +453,20 @@ def build_honolulu_watch(
         if (r.get("seats") or 0) >= 4 and r["origin"] in HAWAII_AIRPORTS and r["dest"] in JAPAN_AIRPORTS:
             all_ret_4[r["date"]].append(r)
 
-    # Tier 1: Round-trip 4+ seats during holiday +/- 3d
+    # Tier 1: Round-trip 4+ seats during holiday +/- 3d (Late Oct requires Oct-only & Sat+Sun span)
     rt_4_cards: list[dict[str, Any]] = []
     for (od_s, hol_tag), outs in out_4_hol.items():
         od = dt.date.fromisoformat(od_s)
         best_o = min(outs, key=lambda x: (x["miles"], x["origin"] not in TOKYO_AIRPORTS))
         for nights in (4, 5, 6, 3, 7, 8, 9, 10):
-            rd_s = (od + dt.timedelta(days=nights)).isoformat()
+            rd = od + dt.timedelta(days=nights)
+            if "10月ラスト2週" in hol_tag:
+                if rd.month != 10:
+                    continue
+                wds = {(od + dt.timedelta(days=i)).weekday() for i in range(nights + 1)}
+                if not (5 in wds and 6 in wds):
+                    continue
+            rd_s = rd.isoformat()
             if rd_s in all_ret_4:
                 best_r = min(all_ret_4[rd_s], key=lambda x: (x["miles"], x["dest"] not in TOKYO_AIRPORTS))
                 rt_4_cards.append(_build_roundtrip_card(best_o, best_r, hol_tag, live_avg_ow=live_avg_ow))

@@ -8,7 +8,7 @@ high-value capabilities:
   1. Official HND <-> Kyushu/Okinawa award chart comparison (L/R/H season, 1:1 V-Point)
      attached directly to matching Seats.aero HND/NRT domestic Economy results.
   2. Semi-annual bulk release reminders (Summer schedule: late Jan; Winter schedule: late Aug)
-     covering GW, Summer (7/25-8/31), Late October (10/20-11/4), New Year (12/20-1/5), and Spring (3/20-4/5).
+     covering GW, Summer (7/25-8/31), Late October (10/18-10/31), New Year (12/20-1/5), and Spring (3/20-4/5).
   3. Polite monitoring of publicly accessible, login-free official info/campaign pages
      for discount-mile campaigns ("ふらっとマイル", "減額マイル") and bulk release announcements.
      Degrades gracefully if unavailable or rate-limited; never bypasses auth or bot controls.
